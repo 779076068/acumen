@@ -1,0 +1,21 @@
+# VisionAgent 平台配置（可被 config/local.yaml 覆盖，也可用 VISIONAGENT_* 环境变量覆盖）
+home: .
+
+# 运行产物 / 素材 / 缓存目录（相对 home 或绝对路径）
+runs_dir: runs
+data_dir: data
+cache_dir: .cache/visionagent
+tmp_dir: runs/.tmp
+workflows_dir: config/workflows
+
+# 并发：并行工作流最多同时跑几个步骤；foreach 的并发在 YAML 里单独声明
+max_workers: 4
+
+# 是否把事件同时打到终端
+echo_events: false
+
+# 默认 LLM provider（没配置时用 mock，保证离线可跑通）
+default_provider: mock
+
+# 目录访问白名单（Web 端浏览/导入时生效；留空表示只允许 home 内）
+allowed_roots: []

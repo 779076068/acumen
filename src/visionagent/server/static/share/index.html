@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>视觉数据生产的工程化改造 · Acumen 分享</title>
+<link rel="icon" type="image/svg+xml" href="../assets/brand/acumen-mark-small.svg">
+<style>
+  @font-face {
+    font-family: "Acumen Sans";
+    src: url("../assets/fonts/visionagent-sans.woff2") format("woff2");
+    font-weight: 100 900; font-style: normal; font-display: swap;
+  }
+
+  :root {
+    --stage-w: 1280px;
+    --stage-h: 720px;
+    --pad: 76px;
+  }
+
+  :root, :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0e0b0c;
+    --stage: #151112;
+    --panel: #1c1718;
+    --panel-2: #231d1e;
+    --line: #3a3032;
+    --line-soft: #2a2223;
+    --text: #f6f0f1;
+    --text-2: #d3c7c9;
+    --muted: #a29395;
+    --muted-2: #857678;
+    --accent: #ff8a94;
+    --accent-solid: #c8102e;
+    --accent-soft: rgba(200, 16, 46, .14);
+    --accent-tint: rgba(200, 16, 46, .085);
+    --accent-line: #6e2a33;
+    --ok: #76dda2;
+    --warn: #f0c96b;
+    --code: #120e0f;
+    --shadow: 0 30px 80px rgba(0, 0, 0, .55);
+    --grain: .035;
+  }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #e8e4e4;
+    --stage: #f7f5f5;
+    --panel: #ffffff;
+    --panel-2: #f3eeee;
+    --line: #ddd2d4;
+    --line-soft: #e9e0e1;
+    --text: #1d1617;
+    --text-2: #463a3c;
+    --muted: #6b5d5f;
+    --muted-2: #857678;
+    --accent: #9e0c22;
+    --accent-solid: #b3121f;
+    --accent-soft: rgba(179, 18, 31, .08);
+    --accent-tint: rgba(179, 18, 31, .045);
+    --accent-line: #e8b3ba;
+    --ok: #146c43;
+    --warn: #8a4b0f;
+    --code: #faf8f8;
+    --shadow: 0 30px 80px rgba(40, 24, 27, .22);
+    --grain: .02;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Acumen Sans", "Noto Sans SC", "HarmonyOS Sans SC", "PingFang SC",
+                 "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    font-synthesis: none;
+  }
+  body::after {
+    content: "";
+    position: fixed; inset: 0; pointer-events: none; z-index: 90;
+    opacity: var(--grain);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  #stage {
+    position: relative;
+    width: var(--stage-w);
+    height: var(--stage-h);
+    background: var(--stage);
+    box-shadow: var(--shadow);
+    transform-origin: center center;
+    overflow: hidden;
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 24px;
+    padding: var(--pad);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(14px);
+    transition: opacity .45s cubic-bezier(.22, 1, .36, 1), transform .45s cubic-bezier(.22, 1, .36, 1);
+  }
+  .slide.is-active { opacity: 1; visibility: visible; transform: none; }
+  .slide > div:nth-of-type(2) { align-self: center; }
+
+  /* ---------------- 排版基元 ---------------- */
+  .kicker {
+    display: inline-flex; align-items: center; gap: 10px;
+    color: var(--accent);
+    font-size: 13px; font-weight: 700; letter-spacing: .12em;
+  }
+  .kicker::before { content: ""; width: 26px; height: 2px; background: var(--accent); border-radius: 2px; }
+  .kicker i { color: var(--muted-2); font-style: normal; letter-spacing: .06em; font-weight: 600; }
+
+  h1 { margin: 0; font-size: 60px; line-height: 1.18; letter-spacing: -.01em; font-weight: 700; }
+  h2 { margin: 0; font-size: 36px; line-height: 1.3; font-weight: 700; }
+  h3 { margin: 0; font-size: 19px; line-height: 1.4; font-weight: 700; }
+  p  { margin: 0; }
+  .lead { color: var(--text-2); font-size: 20px; line-height: 1.7; }
+  .sub  { color: var(--muted); font-size: 16px; line-height: 1.7; }
+  .note { color: var(--muted-2); font-size: 13.5px; line-height: 1.65; }
+  .mono { font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace; }
+  .accent { color: var(--accent); }
+  .strong { color: var(--text); font-weight: 700; }
+  .rule { display: block; width: 64px; height: 2px; background: var(--accent); border-radius: 2px; }
+
+  .foot {
+    justify-self: stretch; width: 100%;
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
+    color: var(--muted-2); font-size: 12.5px; letter-spacing: .04em;
+  }
+  .foot .tag { display: inline-flex; align-items: center; gap: 8px; }
+  .foot .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .pageno { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12.5px; }
+
+  /* ---------------- 封面 ---------------- */
+  .cover { justify-items: start; align-content: center; }
+  .cover .logo { width: 58px; height: 58px; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(200, 16, 46, .3); }
+  .cover .logo svg { display: block; width: 100%; height: 100%; }
+  .cover h1 { margin-top: 28px; max-width: 900px; }
+  .cover .lead { margin-top: 20px; max-width: 800px; }
+  .cover .meta { margin-top: 40px; display: flex; align-items: center; gap: 16px; color: var(--muted-2); font-size: 14px; }
+  .cover .meta em { font-style: normal; color: var(--muted); }
+
+  /* ---------------- 五步链条 ---------------- */
+  .chain-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .chain-cell {
+    padding: 16px 14px; border: 1px solid var(--line-soft); border-radius: 10px;
+    background: var(--panel); text-align: center;
+  }
+  .chain-cell b { display: block; font-size: 16px; }
+  .chain-cell > span { display: block; margin-top: 5px; color: var(--muted-2); font-size: 11.5px; font-family: "Cascadia Mono", Consolas, monospace; }
+  .chain-note { margin-top: 14px; color: var(--muted); font-size: 14px; }
+
+  /* ---------------- 问题卡 ---------------- */
+  .pain { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .pain-card { padding: 20px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--panel); }
+  .pain-card .tag {
+    display: inline-block; margin-bottom: 10px; padding: 3px 8px; border-radius: 5px;
+    background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 700; letter-spacing: .06em;
+  }
+  .pain-card b { display: block; font-size: 16px; line-height: 1.5; }
+  .pain-card > span { display: block; margin-top: 8px; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+
+  /* ---------------- 对照表 ---------------- */
+  .compare { display: grid; grid-template-columns: 118px 1fr 1fr; gap: 1px; background: var(--line-soft); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  .compare > div { background: var(--panel); padding: 14px 16px; font-size: 15px; line-height: 1.5; }
+  .compare .th { background: var(--panel-2); color: var(--muted); font-size: 12.5px; font-weight: 700; letter-spacing: .08em; }
+  .compare .row-label { color: var(--muted); font-size: 13px; display: flex; align-items: center; }
+  .compare .cell { color: var(--text-2); }
+  .compare .cell.new { color: var(--text); font-weight: 600; background: var(--accent-tint); }
+
+  /* ---------------- 数字卡 ---------------- */
+  .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  /* 两段式示例：两条人话并排上下叠，编号点出先后顺序 */
+  .demo-pair { display: flex; flex-direction: column; gap: 10px; }
+  .demo-line {
+    display: flex; align-items: flex-start; gap: 12px;
+    padding: 14px 18px; border: 1px solid var(--line-soft); border-radius: 10px;
+    background: var(--panel);
+  }
+  .demo-line p { margin: 0; font-size: 17px; line-height: 1.55; }
+  .demo-no {
+    flex: none; width: 24px; height: 24px; margin-top: 2px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--accent); color: #fff; font-size: 13px; font-weight: 700;
+  }
+  .num-card { padding: 20px 22px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--panel); }
+  .num-card b { display: block; color: var(--accent); font-size: 44px; line-height: 1.06; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .num-card b i { font-size: 22px; font-style: normal; letter-spacing: 0; }
+  .num-card > span { display: block; margin-top: 8px; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+
+  /* ---------------- 代码块 ---------------- */
+  .code {
+    margin: 0; padding: 18px 20px; border: 1px solid var(--line-soft); border-radius: 10px;
+    background: var(--code); color: var(--text-2);
+    font-family: "Cascadia Mono", Consolas, monospace; font-size: 13px; line-height: 1.7;
+    overflow: hidden; white-space: pre;
+  }
+  .code .k { color: var(--accent); }
+  .code .c { color: var(--muted-2); }
+
+  /* ---------------- 证据卡 ---------------- */
+  .evidence { display: grid; grid-template-columns: repeat(2, 1fr); gap: 13px; }
+  .ev-card { padding: 16px 18px; border: 1px solid var(--line-soft); border-left: 2px solid var(--accent); border-radius: 10px; background: var(--panel); }
+  .ev-card b { display: block; font-size: 15.5px; }
+  .ev-card .mono { display: block; margin-top: 4px; color: var(--accent); font-size: 12px; }
+  .ev-card > span { display: block; margin-top: 6px; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+
+  /* ---------------- 三步 ---------------- */
+  .steps3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .step-card { padding: 20px 18px 18px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--panel); }
+  .step-card .n {
+    display: inline-grid; place-items: center; width: 26px; height: 26px; margin-bottom: 11px;
+    border-radius: 7px; background: var(--accent-solid); color: #fff; font-size: 13px; font-weight: 700;
+  }
+  .step-card b { display: block; font-size: 16px; }
+  .step-card > span { display: block; margin-top: 7px; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+  .step-card .mono { color: var(--text-2); font-size: 12.5px; }
+
+  /* ---------------- 架构分层 ---------------- */
+  .arch { display: grid; gap: 8px; }
+  .arch-row {
+    display: grid; grid-template-columns: 148px 1fr; gap: 18px; align-items: center;
+    padding: 15px 18px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--panel);
+  }
+  .arch-row.hl { border-color: var(--accent-line); background: linear-gradient(90deg, var(--accent-soft), transparent 55%), var(--panel); }
+  .arch-row b { font-size: 15.5px; }
+  .arch-row b small { display: block; margin-top: 3px; color: var(--muted-2); font-size: 11.5px; font-weight: 600; letter-spacing: .06em; font-family: "Cascadia Mono", Consolas, monospace; }
+  .arch-row > span { color: var(--muted); font-size: 14.5px; line-height: 1.55; }
+
+  /* ---------------- 路线图 ---------------- */
+  .road { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; align-items: stretch; }
+  .road-col { display: grid; grid-template-rows: auto 1fr; gap: 10px; }
+  .road-head {
+    padding: 10px 14px; border-radius: 8px; background: var(--panel-2);
+    color: var(--muted); font-size: 12.5px; font-weight: 700; letter-spacing: .06em;
+  }
+  .road-head.now { background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent); }
+  .road-body {
+    padding: 14px 16px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--panel);
+    display: grid; gap: 9px; align-content: start;
+  }
+  .road-item { display: flex; gap: 8px; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
+  .road-item::before { content: "·"; color: var(--accent); font-weight: 700; }
+  .road-item.done::before { content: "✓"; color: var(--ok); font-size: 12px; }
+
+  /* ---------------- 截图 ---------------- */
+  .shot { display: grid; grid-template-columns: 1.25fr .75fr; gap: 24px; align-items: start; }
+  .shot-frame {
+    overflow: hidden; border: 1px solid var(--line-soft); border-radius: 12px;
+    background: var(--panel); box-shadow: 0 20px 44px -26px rgba(0, 0, 0, .6);
+  }
+  .shot-frame img { display: block; width: 100%; height: auto; }
+  .shot-frame.tall { max-height: 452px; }
+  .shot-frame.tall img { max-height: 452px; object-fit: cover; object-position: top center; }
+  .shot-side { display: grid; gap: 12px; align-content: start; }
+  .shot-cap { margin-top: 9px; color: var(--muted-2); font-size: 12.5px; }
+
+  /* ---------------- 左右分栏 ---------------- */
+  .split { display: grid; grid-template-columns: 1fr 1px 1fr; gap: 26px; }
+  .split .rule-v { background: var(--line); }
+  .list { display: grid; gap: 10px; }
+  .list-item { display: flex; gap: 10px; color: var(--text-2); font-size: 15.5px; line-height: 1.6; }
+  .list-item .mark { flex: 0 0 auto; margin-top: 7px; width: 6px; height: 6px; border-radius: 2px; background: var(--accent); }
+
+  .callout {
+    padding: 18px 22px; border-radius: 10px;
+    border: 1px solid var(--accent-line); background: var(--accent-soft);
+    color: var(--text); font-size: 17px; line-height: 1.6;
+  }
+  .callout b { color: var(--accent); }
+
+  /* ---------------- 收尾 ---------------- */
+  .closing { justify-items: start; align-content: center; }
+  .closing h1 { font-size: 44px; max-width: 1000px; line-height: 1.46; }
+  .closing .lead { margin-top: 24px; max-width: 820px; }
+  .closing .thanks { margin-top: 40px; display: flex; align-items: center; gap: 14px; color: var(--muted-2); font-size: 14px; }
+
+  /* ---------------- 演讲者备注 ---------------- */
+  #notes {
+    position: fixed; right: 20px; bottom: 66px; z-index: 88;
+    width: 380px; max-height: 46vh; overflow-y: auto;
+    padding: 18px 20px;
+    border: 1px solid rgba(255, 255, 255, .16); border-radius: 12px;
+    background: rgba(14, 11, 12, .93); color: #ece3e4;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, .5);
+    backdrop-filter: blur(12px);
+    font-size: 14px; line-height: 1.72;
+  }
+  #notes[hidden] { display: none; }
+  #notes h4 {
+    margin: 0 0 10px; padding-bottom: 9px; border-bottom: 1px solid rgba(255, 255, 255, .13);
+    color: #ff8a94; font-size: 12px; font-weight: 700; letter-spacing: .12em;
+  }
+  #notes p { margin: 0 0 10px; }
+  #notes p:last-child { margin-bottom: 0; }
+  #notes b { color: #fff; }
+  #notes em { color: #b9a9ab; font-style: normal; }
+  #notes code {
+    padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .1);
+    font-family: "Cascadia Mono", Consolas, monospace; font-size: 12.5px;
+  }
+
+  /* ---------------- 底部控制条 ---------------- */
+  #chrome {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 80;
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 18px;
+    background: linear-gradient(180deg, transparent, rgba(0, 0, 0, .28));
+    opacity: 0; transition: opacity .25s;
+  }
+  body:hover #chrome, body:focus-within #chrome, #chrome.is-awake { opacity: 1; }
+  #progress { position: fixed; left: 0; top: 0; height: 2px; background: var(--accent-solid); z-index: 85; transition: width .35s cubic-bezier(.22,1,.36,1); }
+  .chrome-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 12px; border: 1px solid rgba(255,255,255,.16); border-radius: 8px;
+    background: rgba(20, 15, 16, .55); color: #f2e9ea; font-size: 12.5px;
+    font-family: inherit; cursor: pointer; backdrop-filter: blur(8px);
+  }
+  .chrome-btn:hover { border-color: rgba(255,255,255,.4); }
+  #counter { color: rgba(255,255,255,.62); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .spacer { flex: 1; }
+
+  @media print {
+    @page { size: 1280px 720px; margin: 0; }
+    body { display: block; overflow: visible; background: #fff; }
+    /* 噪点纹理是 fixed 全屏层，打印时会让每一页被整页栅格化成 2 MB 位图
+       （7 页就是 47 MB）。屏幕上看质感，纸上没用，直接关掉。 */
+    body::after { display: none !important; }
+    #chrome, #progress, #notes { display: none !important; }
+    /* 打印时必须解除舞台的固定高度与裁剪，否则 12 张会被裁成一两张 */
+    #stage { transform: none !important; box-shadow: none; width: 1280px; height: auto; overflow: visible; }
+    .slide {
+      position: relative; inset: auto; display: grid !important;
+      opacity: 1 !important; visibility: visible !important; transform: none !important;
+      page-break-after: always; break-after: page; width: 1280px; height: 720px;
+    }
+    /* 最后一张不要再强制分页，否则会多印一张空白页 */
+    .slide:last-of-type { page-break-after: auto; break-after: auto; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .slide { transition: none; }
+    #progress { transition: none; }
+  }
+</style>
+
+<style id="deck-polish">
+  /* ---------------------------------------------------------- 01. 舞台光场 */
+  /* 原本舞台是一块死色。现在给它一个主光（右上斜射）+ 冷色补光（左下）+ 校准点阵。 */
+  #stage::before {
+    content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(78% 64% at 92% -10%, color-mix(in srgb, var(--accent-solid) 17%, transparent), transparent 64%),
+      radial-gradient(66% 58% at 0% 112%, color-mix(in srgb, #6d8bff 10%, transparent), transparent 62%);
+  }
+  #stage::after {
+    /* 校准点阵：只在外围可见，中间内容区靠 mask 挖空，保持干净 */
+    content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+    background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--text) 14%, transparent) 1px, transparent 1.5px);
+    background-size: 28px 28px;
+    -webkit-mask-image: radial-gradient(118% 104% at 50% 44%, transparent 48%, #000 100%);
+            mask-image: radial-gradient(118% 104% at 50% 44%, transparent 48%, #000 100%);
+  }
+  /* 装饰层在 z-index:0，幻灯片必须压在它上面（::after 在 DOM 末尾，不加会盖住内容） */
+  .slide { z-index: 1; }
+
+  :root[data-theme="light"] #stage::before {
+    background:
+      radial-gradient(78% 64% at 92% -10%, color-mix(in srgb, var(--accent-solid) 8%, transparent), transparent 64%),
+      radial-gradient(66% 58% at 0% 112%, color-mix(in srgb, #4a6cf7 6%, transparent), transparent 62%);
+  }
+
+  /* ---------------------------------------------------------- 02. 卡片受光 */
+  /* 统一给所有卡片一条 1px 受光顶边 + 极淡的表面渐变，让它们「有厚度」而不是一块平涂色。 */
+  .chain-cell, .pain-card, .num-card, .step-card, .ev-card,
+  .arch-row, .road-body, .shot-frame {
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--text) 4.5%, transparent), transparent 56%);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent);
+  }
+  /* .hl 原本用 background 简写自带一条横向渐变，这里把受光层并进去，不覆盖它 */
+  .arch-row.hl {
+    background-image:
+      linear-gradient(90deg, var(--accent-soft), transparent 55%),
+      linear-gradient(180deg, color-mix(in srgb, var(--text) 4.5%, transparent), transparent 56%);
+  }
+
+  /* ---------------------------------------------------------- 03. 数字卡 */
+  .num-card b {
+    text-shadow: 0 0 34px color-mix(in srgb, var(--accent-solid) 46%, transparent);
+  }
+  :root[data-theme="light"] .num-card b {
+    text-shadow: 0 0 26px color-mix(in srgb, var(--accent-solid) 14%, transparent);
+  }
+
+  /* ---------------------------------------------------------- 03b. 五步链条的断点 */
+  /* 这一页的文案是「问题出在步骤之间」。步骤之间画一段断开的连线 + 箭头，
+     让「链是断的」这件事在画面上成立，而不只是文字在说。 */
+  .chain-cell { position: relative; }
+  .chain-cell:not(:last-child)::after {
+    content: ""; position: absolute; top: 50%; right: -10px; width: 10px; height: 8px;
+    transform: translateY(-50%);
+    background-color: color-mix(in srgb, var(--accent) 78%, transparent);
+    -webkit-mask: no-repeat center / 10px 8px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='8'%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M.5 4h2'/%3E%3Cpath d='M4.2 4h.8'/%3E%3Cpath d='M7 1.7 9.3 4 7 6.3'/%3E%3C/g%3E%3C/svg%3E");
+            mask: no-repeat center / 10px 8px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='8'%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M.5 4h2'/%3E%3Cpath d='M4.2 4h.8'/%3E%3Cpath d='M7 1.7 9.3 4 7 6.3'/%3E%3C/g%3E%3C/svg%3E");
+  }
+
+  /* ---------------------------------------------------------- 04. 代码块 */
+  .code {
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent),
+      inset 3px 0 0 color-mix(in srgb, var(--accent-solid) 58%, transparent);
+  }
+
+  /* ---------------------------------------------------------- 05. 章节标记 */
+  /* 序号换成等宽字体（仪器读数感），左侧的横线换成一枚「标定靶」方点。 */
+  .kicker {
+    font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+    letter-spacing: .1em;
+  }
+  .kicker i {
+    font-family: "Acumen Sans", "Noto Sans SC", "HarmonyOS Sans SC", "PingFang SC",
+                 "Microsoft YaHei", system-ui, sans-serif;
+    letter-spacing: .08em;
+  }
+  .kicker::before {
+    width: 7px; height: 7px; border-radius: 2px;
+    background: var(--accent-solid);
+    box-shadow: 0 0 0 3px var(--accent-soft), 0 0 12px color-mix(in srgb, var(--accent-solid) 65%, transparent);
+  }
+
+  /* ---------------------------------------------------------- 06. 页码 + 进度轨 */
+  #stage { counter-reset: pg; }
+  .slide { counter-increment: pg; }
+  /* 7 段进度轨，当前段落点亮。--pg 由下面的 nth-of-type 给出，打印时同样正确。 */
+  .pageno { font-size: 0; display: inline-flex; align-items: center; gap: 11px; }
+  .pageno::before {
+    content: counter(pg, decimal-leading-zero) " / 07";
+    font-size: 12.5px; color: var(--muted-2);
+  }
+  .pageno::after {
+    content: ""; width: 78px; height: 3px; border-radius: 2px;
+    background: linear-gradient(90deg,
+      var(--accent-solid) calc(var(--pg) / 7 * 100%),
+      color-mix(in srgb, var(--text) 13%, transparent) 0);
+  }
+  .slide:nth-of-type(1)  { --pg: 1;  } .slide:nth-of-type(2)  { --pg: 2;  }
+  .slide:nth-of-type(3)  { --pg: 3;  } .slide:nth-of-type(4)  { --pg: 4;  }
+  .slide:nth-of-type(5)  { --pg: 5;  } .slide:nth-of-type(6)  { --pg: 6;  }
+  .slide:nth-of-type(7)  { --pg: 7;  }
+ 
+ 
+ 
+
+  #progress {
+    height: 3px;
+    background: linear-gradient(90deg, var(--accent-solid), var(--accent));
+    box-shadow: 0 0 14px color-mix(in srgb, var(--accent-solid) 70%, transparent);
+  }
+
+  /* ---------------------------------------------------------- 07. 对照表 */
+  /* 「用 AI 之后」那一列：从左往右扫过去的一束光，而不是一块平涂红。 */
+  .compare .cell.new {
+    background-image: linear-gradient(90deg, color-mix(in srgb, var(--accent-solid) 17%, transparent), transparent 74%);
+  }
+  .compare .th:last-child { color: var(--accent); }
+
+  /* ---------------------------------------------------------- 08. 架构分层 */
+  /* 每层左侧一条竖轨，高亮的两层是发光的光脊，四层连起来读作一条「栈」。 */
+  .arch-row { position: relative; }
+  .arch-row::before {
+    content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 2px; border-radius: 2px;
+    background: color-mix(in srgb, var(--text) 22%, transparent);
+  }
+  .arch-row.hl::before {
+    background: linear-gradient(180deg, var(--accent), var(--accent-solid));
+    box-shadow: 0 0 14px color-mix(in srgb, var(--accent-solid) 62%, transparent);
+  }
+
+  /* ---------------------------------------------------------- 09. 路线图 */
+  /* 四个阶段串成一条时间轴：轴线从阶段标签之间的缝隙里透出来。 */
+  .road { position: relative; }
+  .road::before {
+    content: ""; position: absolute; left: 16px; right: 16px; top: 18px; height: 1px;
+    background: linear-gradient(90deg,
+      var(--accent-solid),
+      color-mix(in srgb, var(--accent) 42%, transparent) 24%,
+      color-mix(in srgb, var(--text) 12%, transparent) 72%);
+  }
+  .road-col { position: relative; z-index: 1; }
+  .road-head { display: flex; align-items: center; gap: 9px; }
+  .road-head::before {
+    content: ""; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%;
+    background: color-mix(in srgb, var(--text) 30%, transparent);
+  }
+  .road-head.now::before {
+    background: var(--accent-solid);
+    box-shadow: 0 0 0 3px var(--accent-soft), 0 0 12px var(--accent-solid);
+  }
+
+  /* ---------------------------------------------------------- 10. 封面准星 */
+  /* 右半页原本完全是空的。放一具光学检测的准星：刻度环 + 十字 + 取景框 + 扫描线。 */
+  .cover-fx {
+    position: absolute; left: 792px; top: 138px; width: 444px; height: 444px;
+    z-index: 0; pointer-events: none;
+    /* 整体向左渐隐，不与标题抢视线 */
+    -webkit-mask-image: linear-gradient(104deg, transparent 6%, #000 48%);
+            mask-image: linear-gradient(104deg, transparent 6%, #000 48%);
+  }
+  .cover-fx i { position: absolute; display: block; }
+  .fx-ring {
+    inset: 0; border-radius: 50%;
+    background: repeating-conic-gradient(from 0deg,
+      color-mix(in srgb, var(--accent) 80%, transparent) 0deg .5deg,
+      transparent .5deg 6deg);
+    -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 86%, #000 87% 96%, transparent 97%);
+            mask-image: radial-gradient(circle closest-side, transparent 0 86%, #000 87% 96%, transparent 97%);
+    opacity: .5;
+    animation: fxSpin 200s linear infinite;
+  }
+  .fx-cross {
+    inset: 15%;
+    background:
+      linear-gradient(var(--accent), var(--accent)) 50% 0 / 1px 100% no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 0 50% / 100% 1px no-repeat;
+    /* 中心挖空，十字线不接上中心点 */
+    -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 15%, #000 17% 100%);
+            mask-image: radial-gradient(circle closest-side, transparent 0 15%, #000 17% 100%);
+    opacity: .32;
+  }
+  .fx-cross::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  }
+  .fx-box {
+    inset: 23%;
+    background:
+      linear-gradient(var(--accent), var(--accent)) 0    0    / 26px 1.5px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 0    0    / 1.5px 26px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 100% 0    / 26px 1.5px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 100% 0    / 1.5px 26px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 0    100% / 26px 1.5px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 0    100% / 1.5px 26px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 100% 100% / 26px 1.5px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 100% 100% / 1.5px 26px no-repeat;
+    opacity: .58;
+  }
+  .fx-dot {
+    left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%;
+    background: var(--accent-solid);
+    box-shadow: 0 0 0 7px var(--accent-soft), 0 0 26px 6px color-mix(in srgb, var(--accent-solid) 55%, transparent);
+  }
+  .fx-scan {
+    left: 5%; right: 5%; top: 50%; height: 1px;
+    background: linear-gradient(90deg, transparent,
+      color-mix(in srgb, var(--accent) 92%, transparent) 30%,
+      color-mix(in srgb, var(--accent) 92%, transparent) 70%, transparent);
+    box-shadow: 0 0 16px 1px color-mix(in srgb, var(--accent-solid) 50%, transparent);
+    opacity: .72;
+    animation: fxScan 6.5s cubic-bezier(.45, 0, .55, 1) infinite alternate;
+  }
+  /* 收尾页只留半具刻度环，从右下角探出来，与封面呼应。
+     中心点与十字都去掉：它们会正好压在页码和进度轨上，抢那一行的视线。 */
+  .cover-fx.is-echo {
+    left: auto; right: -176px; top: auto; bottom: -214px; width: 520px; height: 520px;
+    -webkit-mask-image: linear-gradient(200deg, transparent 22%, #000 76%);
+            mask-image: linear-gradient(200deg, transparent 22%, #000 76%);
+  }
+  .cover-fx.is-echo .fx-box, .cover-fx.is-echo .fx-scan,
+  .cover-fx.is-echo .fx-dot, .cover-fx.is-echo .fx-cross { display: none; }
+
+  @keyframes fxSpin { to { transform: rotate(360deg); } }
+  @keyframes fxScan { from { transform: translateY(-116px); } to { transform: translateY(116px); } }
+
+  /* ---------------------------------------------------------- 11. 逐块入场 */
+  /* 翻页时内容块依次浮起（错峰 .06s），而不是整页一起淡入。 */
+  @keyframes fxRise {
+    from { opacity: 0; transform: translateY(13px); }
+    to   { opacity: 1; transform: none; }
+  }
+  .slide.is-active > div:nth-of-type(2) > * {
+    animation: fxRise .62s cubic-bezier(.22, 1, .36, 1) both;
+  }
+  .slide.is-active > div:nth-of-type(2) > *:nth-child(1) { animation-delay: .05s; }
+  .slide.is-active > div:nth-of-type(2) > *:nth-child(2) { animation-delay: .11s; }
+  .slide.is-active > div:nth-of-type(2) > *:nth-child(3) { animation-delay: .17s; }
+  .slide.is-active > div:nth-of-type(2) > *:nth-child(4) { animation-delay: .23s; }
+  .slide.is-active > div:nth-of-type(2) > *:nth-child(5) { animation-delay: .29s; }
+  .slide.is-active > div:nth-of-type(2) > *:nth-child(6) { animation-delay: .35s; }
+
+  /* ---------------------------------------------------------- 12. 讲稿面板 */
+  #notes {
+    border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .07);
+  }
+
+  /* ---------------------------------------------------------- 13. 截图页溢出修复 */
+  /* 原文件这一页内容高 591px，舞台只给 480px —— 页脚和页码被挤出画面外（丢了一整行）。
+     收紧图框高度与几处间距，让页脚回到 720px 以内。 */
+  .shot { gap: 20px; }
+  .shot-frame.tall { max-height: 386px; }
+  .shot-frame.tall img { max-height: 386px; }
+  .shot-cap { margin-top: 6px; }
+
+  /* ---------------------------------------------------------- 14. 降级 */
+  @media (prefers-reduced-motion: reduce) {
+    .slide.is-active > div:nth-of-type(2) > * { animation: none; }
+    .fx-ring, .fx-scan { animation: none; }
+  }
+  @supports not (color: color-mix(in srgb, red 50%, blue)) {
+    #stage::before, #stage::after { display: none; }
+    .cover-fx { display: none; }
+  }
+
+  /* 打印 / 导出 PDF：大面积渐变与点阵会让每页被整页栅格化（和原文件的噪点层同理），
+     纸面上也没有意义。关掉纯装饰层，保留所有结构性改动（页码进度轨、竖轨、时间轴）。 */
+  @media print {
+    #stage::before, #stage::after, .cover-fx, .fx-scan { display: none !important; }
+    .slide, .slide * { animation: none !important; }
+    .slide > div > * { opacity: 1 !important; transform: none !important; }
+    .num-card b { text-shadow: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div id="progress" style="width:0"></div>
+
+<div id="stage">
+
+  <!-- 01 封面 -->
+  <section class="slide cover is-active" aria-label="封面">
+    <figure class="cover-fx" aria-hidden="true">
+      <i class="fx-ring"></i><i class="fx-cross"></i><i class="fx-box"></i><i class="fx-scan"></i><i class="fx-dot"></i>
+    </figure>
+    <div></div>
+    <div>
+      <div class="logo" aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+          <rect width="64" height="64" fill="#C8102E"/>
+          <g fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round">
+            <path d="M27.8 10.5 11 52"/><path d="M36.2 10.5 53 52"/><path d="M12 40h40"/>
+          </g>
+          <circle cx="32" cy="29.5" r="3.2" fill="#fff"/>
+        </svg>
+      </div>
+      <h1>视觉数据生产的<br>工程化改造</h1>
+      <p class="lead">
+        把视觉项目从离散、多点、多步骤，改造成可复现、可回滚、自动化的工作流。
+      </p>
+      <div class="meta">
+        <span class="rule"></span>
+        <em>AI 协同分享</em>
+        <span>·</span>
+        <span>图像算法</span>
+        <span>·</span>
+        <span>2026-12</span>
+      </div>
+    </div>
+    <div class="foot">
+      <span class="tag"><span class="dot"></span>Acumen · 视觉智能工作台</span>
+      <span>按 ← → 翻页 · N 备注 · F 全屏 · L 明暗</span>
+    </div>
+  </section>
+  <!-- 02 改造前：五步链路 + 六个来回折腾的地方 -->
+  <section class="slide" aria-label="改造前">
+    <div><span class="kicker">01 <i>改造前</i></span></div>
+    <div>
+      <h2 style="margin-bottom:16px">以前做一版模型，是这么走过来的</h2>
+      <div class="chain-row">
+        <div class="chain-cell"><b>找图</b><span>collect</span></div>
+        <div class="chain-cell"><b>标图</b><span>label</span></div>
+        <div class="chain-cell"><b>训练</b><span>train</span></div>
+        <div class="chain-cell"><b>评估出报告</b><span>eval · report</span></div>
+        <div class="chain-cell"><b>交付</b><span>deliver</span></div>
+      </div>
+      <p class="chain-note">每一步单独看都能跑通。问题出在步骤之间：数据靠手工搬，参数靠记忆传。</p>
+      <div class="pain" style="margin-top:16px;gap:10px">
+        <div class="pain-card" style="padding:13px 15px">
+          <span class="tag">标注</span>
+          <b style="font-size:14.5px">labelImg 一张张画框</b>
+          <span style="margin-top:5px;font-size:12.5px">格式各存一份，版本一多就乱，交接靠拷文件夹。</span>
+        </div>
+        <div class="pain-card" style="padding:13px 15px">
+          <span class="tag">训练</span>
+          <b style="font-size:14.5px">命令写在脚本里</b>
+          <span style="margin-top:5px;font-size:12.5px">改个参数要翻代码，跑过什么版本只能靠记忆。</span>
+        </div>
+        <div class="pain-card" style="padding:13px 15px">
+          <span class="tag">导出 / 转换</span>
+          <b style="font-size:14.5px">又是一套脚本</b>
+          <span style="margin-top:5px;font-size:12.5px">COCO、YOLO、VOC 来回转，字段对不上就手工改。</span>
+        </div>
+        <div class="pain-card" style="padding:13px 15px">
+          <span class="tag">环境</span>
+          <b style="font-size:14.5px">CUDA / PyTorch 版本地狱</b>
+          <span style="margin-top:5px;font-size:12.5px">换台机器重装一遍，装完还不一定跑得起来。</span>
+        </div>
+        <div class="pain-card" style="padding:13px 15px">
+          <span class="tag">数据</span>
+          <b style="font-size:14.5px">文件夹 + 命名约定</b>
+          <span style="margin-top:5px;font-size:12.5px">谁改过、改了哪批，没有记录；删错只能重标。</span>
+        </div>
+        <div class="pain-card" style="padding:13px 15px">
+          <span class="tag">过程</span>
+          <b style="font-size:14.5px">动作不可可视化</b>
+          <span style="margin-top:5px;font-size:12.5px">只看得到最后结果，中间跑了哪几步、卡在哪，说不清。</span>
+        </div>
+      </div>
+    </div>
+    <div class="foot"><span class="tag"><span class="dot"></span>改造前</span><span class="pageno">02</span></div>
+  </section>
+  <!-- 03 提效思路 -->
+  <section class="slide" aria-label="提效思路">
+    <div><span class="kicker">02 <i>思路</i></span></div>
+    <div>
+      <h2 style="margin-bottom:20px">提效的想法就三条</h2>
+      <div class="steps3">
+        <div class="step-card">
+          <span class="n">1</span>
+          <b>目标由人说，步骤由系统拆</b>
+          <span>以前要记住三个脚本怎么串、参数放在哪；现在只说结果，怎么串由流程定。</span>
+        </div>
+        <div class="step-card">
+          <span class="n">2</span>
+          <b>过程自己留痕</b>
+          <span>每一步的输入、产物、耗时都记着。过几个月再跑，不用凭记忆复现。</span>
+        </div>
+        <div class="step-card">
+          <span class="n">3</span>
+          <b>能力做成积木</b>
+          <span>标注、校验、训练、导出各自独立，新任务先拼现成的，不用从头写脚本。</span>
+        </div>
+      </div>
+      <p class="lead" style="margin-top:24px;max-width:1000px;font-size:18px">
+        人要盯的只剩两头：前面定标准，后面判结果。中间那段交给它跑。
+      </p>
+    </div>
+    <div class="foot"><span class="tag"><span class="dot"></span>思路</span><span class="pageno">03</span></div>
+  </section>
+
+  <!-- 04 目标：一句话 -->
+  <section class="slide" aria-label="目标 一句话跑一次">
+    <div><span class="kicker">03 <i>目标</i></span></div>
+    <div>
+      <div class="callout" style="margin-bottom:16px;font-size:15.5px">
+        用 AI 把这一串自动化之后，想要的效果是这样：两句话把活交代清楚，agent 自己拆步骤、调工具、把过程记下来。
+        <b>不是把标注、训练、导出摆到一个界面里</b>，而是这几步由它替你去跑。同一个人能同时盯的活变多，时间挪到定标准、判结果上。
+      </div>
+      <p class="sub" style="margin-bottom:10px">落到具体一类任务，输入是两句人话，中间不用切界面：</p>
+      <div class="demo-pair">
+        <div class="demo-line">
+          <span class="demo-no">1</span>
+          <p>「从 <span class="mono">mask</span> 数据集中随机抽取 20 张图片，并且使用 yolo 的 <span class="mono">vlm-4b</span> 对这 20 张图片进行标注，然后另存为 <span class="mono">mask-demo</span> 数据集」</p>
+        </div>
+        <div class="demo-line">
+          <span class="demo-no">2</span>
+          <p>「使用 <span class="mono">yolo26s</span> 模型对 <span class="mono">mask-demo</span> 进行训练，epoch 设置为 5，然后评估并保存 <span class="mono">pt</span> 到项目模型中」</p>
+        </div>
+      </div>
+      <p class="note" style="margin:14px 0 18px">
+        第一句拆成抽样 → 标注 → 校验 → 存数据集，第二句接着训练 → 评估 → 存档；两段串成一条链，上一段的产物就是下一段的输入。
+      </p>
+      <div class="nums">
+        <div class="num-card"><b>7</b><span>拆出的步骤<br>两句话一条链，不用手动接</span></div>
+        <div class="num-card"><b>20</b><span>从 <span class="mono">mask</span> 里随机抽的张数<br>先跑通，再放大</span></div>
+        <div class="num-card"><b>5</b><span>第二段的训练轮次<br>评估与存档自动接在后面</span></div>
+      </div>
+      <p class="note" style="margin-top:14px">
+        只标 20 张，跑通的是流程，不代表精度；真出结果还得回到 853 张上标一遍。
+      </p>
+    </div>
+    <div class="foot"><span class="tag"><span class="dot"></span>目标</span><span class="pageno">04</span></div>
+  </section>
+  <!-- 05 怎么做到的 -->
+  <section class="slide" aria-label="怎么做到的">
+    <div><span class="kicker">04 <i>怎么做到的</i></span></div>
+    <div>
+      <h2 style="margin-bottom:20px">拆成四层，每层只管一件事</h2>
+      <div class="arch">
+        <div class="arch-row">
+          <b>界面与助手<small>ui / agent</small></b>
+          <span>接收一句话，转成流程草案，跑完解释结果。<span class="accent">不直接执行计算</span>，避免把大模型的随机性带进结果。</span>
+        </div>
+        <div class="arch-row hl">
+          <b>工作流引擎<small>workflow</small></b>
+          <span>按 YAML 定义的依赖顺序调度步骤，负责断点续跑、失败重试、把每一步的输入输出落盘。</span>
+        </div>
+        <div class="arch-row hl">
+          <b>Skill 能力层<small>skills</small></b>
+          <span>每个能力是一个独立单元：标注、校验、打包、出报告各有明确的输入输出契约，可以单独调用和测试。</span>
+        </div>
+        <div class="arch-row">
+          <b>运行记录与产物<small>runs / artifacts</small></b>
+          <span>统一的目录结构存放 run.json、事件流、产物与哈希，界面和命令行读的是同一份数据。</span>
+        </div>
+      </div>
+      <p class="note" style="margin-top:16px">已经注册了 32 个能力、11 条流程模板；新增能力不影响已有流程。</p>
+    </div>
+    <div class="foot"><span class="tag"><span class="dot"></span>机制</span><span class="pageno">05</span></div>
+  </section>
+  <!-- 06 结果 -->
+  <section class="slide" aria-label="结果">
+    <div><span class="kicker">05 <i>结果</i></span></div>
+    <div>
+      <h2 style="margin-bottom:20px">几个能直接对比的地方</h2>
+      <div class="compare">
+        <div class="th"></div>
+        <div class="th">以前</div>
+        <div class="th">用 AI 之后</div>
+
+        <div class="row-label">换数据集</div>
+        <div class="cell">改脚本里的路径，逐个文件核对</div>
+        <div class="cell new">改一个参数，流程不动</div>
+
+        <div class="row-label">复现</div>
+        <div class="cell">靠记忆，或者翻聊天记录</div>
+        <div class="cell new">打开那次运行的 run.json</div>
+
+        <div class="row-label">数据误操作</div>
+        <div class="cell">只能重标</div>
+        <div class="cell new">回滚到上一个版本</div>
+
+        <div class="row-label">交付</div>
+        <div class="cell">压缩包 + 口头说明</div>
+        <div class="cell new">一个 HTML 文件，含指标和复现命令</div>
+      </div>
+    </div>
+    <div class="foot"><span class="tag"><span class="dot"></span>结果</span><span class="pageno">06</span></div>
+  </section>
+  <!-- 07 后续方向 -->
+  <section class="slide" aria-label="后续方向">
+    <div><span class="kicker">06 <i>后续</i></span></div>
+    <div>
+      <h2 style="margin-bottom:20px">后续发展方向和目标</h2>
+      <div class="steps3" style="grid-template-columns:1fr 1fr;gap:18px">
+        <div class="step-card">
+          <span class="n">1</span>
+          <b>更多模型类型</b>
+          <span>现在链路上的能力以检测为主。OCR、分割要进来，标注、训练、评估、导出这四段都得各自补一套——分割要掩码和 mIoU，OCR 要文本框加文字识别率。</span>
+        </div>
+        <div class="step-card">
+          <span class="n">2</span>
+          <b>更多定制环节</b>
+          <span>传统图像预处理算子——去噪、增强、畸变校正、ROI 裁剪——做成能力插进流程。很多现场问题是成像造成的，先把图修对，再谈模型。</span>
+        </div>
+      </div>
+      <p class="lead" style="margin-top:24px;max-width:1000px;font-size:18px">
+        两块都按现在的方式加：写一个能力，接进工作流，已有的流程不用改。
+      </p>
+    </div>
+    <div class="foot"><span class="tag"><span class="dot"></span>后续</span><span class="pageno">07 / 07</span></div>
+  </section>
+
+</div>
+
+<div id="chrome">
+  <button class="chrome-btn" type="button" data-nav="prev" title="上一页 ←">← 上一页</button>
+  <button class="chrome-btn" type="button" data-nav="next" title="下一页 →">下一页 →</button>
+  <span id="counter">01 / 07</span>
+  <span class="spacer"></span>
+  <button class="chrome-btn" type="button" data-nav="notes" title="演讲者备注 N">备注</button>
+  <button class="chrome-btn" type="button" data-nav="theme" title="切换明暗 L">明暗</button>
+  <button class="chrome-btn" type="button" data-nav="print" title="打印 / 导出 PDF">导出 PDF</button>
+  <button class="chrome-btn" type="button" data-nav="full" title="全屏 F">全屏</button>
+</div>
+
+<div id="notes" hidden aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var counter = document.getElementById('counter');
+  var progress = document.getElementById('progress');
+  var stage = document.getElementById('stage');
+  var notesBox = document.getElementById('notes');
+  var index = 0;
+
+  /* 每页的讲稿：投影上不显示，按 N 或点「备注」才出现 */
+  var NOTES = [
+    /* 01 */ '<p><b>开场</b>（约 40 秒）</p>' +
+    '<p>今天讲的是视觉项目的一次组织方式改造：把原来离散、多点、多步骤的做法，收成一条自动化的工作流。</p>' +
+    '<p>内容分四块：改造前长什么样、改了哪三处、怎么实现的、以及后续的规划。</p>' +
+    '<p><em>不用铺垫太多，直接进第二页最快。</em></p>',
+
+    /* 02 */ '<p><b>改造前</b>（约 2 分钟）</p>' +
+    '<p>先过一遍五步链条，给大家一个坐标：这五步本身没问题，问题在步骤之间。</p>' +
+    '<p>再挑两三张卡讲：路径写死、参数散在各处、删错只能重标、过程看不见。</p>' +
+    '<p>六张卡不要逐张念，挑两三个展开，剩下的让大家自己扫。</p>' +
+    '<p><em>这里可以举一个自己真实踩过的坑，越具体越好，比如某次换数据集漏改了哪个文件。</em></p>',
+
+    /* 03 */ '<p><b>思路</b>（约 2 分钟）</p>' +
+'<p>三条依次讲：说目标、留痕迹、攒积木。每条一句话，不展开。</p>' +
+'<p>收在那句：人只盯两头，中间交给它跑。</p>' +
+'<p><em>这里可以问一句：你们手上有哪些活是“知道怎么干、但每次都要重干一遍”的？那就是中间那段。</em></p>',
+
+    /* 04 */ '<p><b>目标</b>（约 2 分钟）</p>' +
+    '<p>念这两句话：第一句抽样加标注，第二句训练加评估存档。强调中间没有切界面、没有手工搬文件。</p>' +
+    '<p>说明它被拆成七步：抽样、标注、校验、入库，然后训练、评估、存档；上一段的产物直接成为下一段的输入。</p>' +
+    '<p><b>主动说明</b>：这次只抽 20 张、训练 5 个 epoch，验证的是流程能不能串起来，不是精度。这句要先讲，不然后面容易被追问。</p>' +
+    '<p><em>如果现场能演示，这里可以切到控制台把两句依次发出去，但时间要控制在 3 分钟以内。</em></p>',
+
+    /* 05 */ '<p><b>怎么做到的</b>（约 2 分钟）</p>' +
+    '<p>从上往下讲四层，每层一句话职责。</p>' +
+    '<p>重点讲第二、三层（高亮的两行）：引擎负责顺序和落盘，Skill 负责能力边界。</p>' +
+    '<p>补一句设计原则：助手层不直接执行计算，避免把大模型的随机性带进结果。</p>' +
+    '<p><em>如果有人问「为什么要分这么细」，答案是：分开之后每一层都能单独测、单独换。</em></p>',
+
+    /* 06 */ '<p><b>结果</b>（约 1.5 分钟）</p>' +
+    '<p>逐行念对比表，每行一句话即可，不要展开。</p>' +
+    '<p><em>这页是给不熟悉细节的人看的，念完就能形成整体印象。</em></p>',
+
+    /* 07 */ '<p><b>后续方向</b>（约 1 分钟）</p>' +
+    '<p>两块：更多模型类型（OCR、分割），更多定制环节（预处理算子）。</p>' +
+    '<p>点一句关键的：加这些东西不用动已有流程，写一个能力接进去就行——这是这套结构留的余地。</p>' +
+    '<p><em>如果有人问什么时候做，就说按项目需求排，不预先承诺时间。</em></p>'
+  ];
+
+  function pad(n) { return String(n).length < 2 ? '0' + n : String(n); }
+
+  function paintNotes() {
+    if (notesBox.hidden) return;
+    notesBox.innerHTML = '<h4>讲稿 · 第 ' + pad(index + 1) + ' 页</h4>' + (NOTES[index] || '<p>—</p>');
+    notesBox.scrollTop = 0;
+  }
+
+  function toggleNotes() {
+    notesBox.hidden = !notesBox.hidden;
+    paintNotes();
+  }
+
+  function show(next) {
+    index = Math.max(0, Math.min(slides.length - 1, next));
+    slides.forEach(function (slide, i) {
+      var on = i === index;
+      slide.classList.toggle('is-active', on);
+      slide.setAttribute('aria-hidden', on ? 'false' : 'true');
+    });
+    counter.textContent = pad(index + 1) + ' / ' + pad(slides.length);
+    progress.style.width = ((index + 1) / slides.length * 100) + '%';
+    paintNotes();
+  }
+
+  function fit() {
+    var pad = 28;
+    var scale = Math.min(
+      (window.innerWidth - pad) / stage.offsetWidth,
+      (window.innerHeight - pad) / stage.offsetHeight
+    );
+    stage.style.transform = 'scale(' + Math.max(0.2, scale) + ')';
+  }
+
+  function setTheme(mode) {
+    document.documentElement.setAttribute('data-theme', mode === 'light' ? 'light' : 'dark');
+    try { localStorage.setItem('acumen-share-theme', mode); } catch (e) { /* 隐私模式忽略 */ }
+  }
+
+  function readTheme() {
+    /* ?theme=light 优先：会议室太亮时可以直接切，也方便导出浅色 PDF */
+    try {
+      var q = new URLSearchParams(window.location.search).get('theme');
+      if (q === 'light' || q === 'dark') return q;
+    } catch (e) { /* 忽略 */ }
+    try {
+      var stored = localStorage.getItem('acumen-share-theme');
+      if (stored === 'light' || stored === 'dark') return stored;
+    } catch (e) { /* 隐私模式忽略 */ }
+    return 'dark';
+  }
+
+  function toggleTheme() { setTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'); }
+
+  function toggleFull() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  }
+
+  document.addEventListener('keydown', function (ev) {
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    switch (ev.key) {
+      case 'ArrowRight': case 'PageDown': case ' ': case 'Enter':
+        ev.preventDefault(); show(index + 1); break;
+      case 'ArrowLeft': case 'PageUp': case 'Backspace':
+        ev.preventDefault(); show(index - 1); break;
+      case 'Home': ev.preventDefault(); show(0); break;
+      case 'End': ev.preventDefault(); show(slides.length - 1); break;
+      case 'f': case 'F': toggleFull(); break;
+      case 'l': case 'L': toggleTheme(); break;
+      case 'n': case 'N': toggleNotes(); break;
+      default: break;
+    }
+  });
+
+  document.getElementById('chrome').addEventListener('click', function (ev) {
+    var btn = ev.target.closest('[data-nav]');
+    if (!btn) return;
+    var action = btn.getAttribute('data-nav');
+    if (action === 'next') show(index + 1);
+    else if (action === 'prev') show(index - 1);
+    else if (action === 'theme') toggleTheme();
+    else if (action === 'full') toggleFull();
+    else if (action === 'print') window.print();
+    else if (action === 'notes') toggleNotes();
+  });
+
+  var touchX = null;
+  window.addEventListener('touchstart', function (ev) {
+    touchX = ev.changedTouches[0].clientX;
+  }, { passive: true });
+  window.addEventListener('touchend', function (ev) {
+    if (touchX === null) return;
+    var delta = ev.changedTouches[0].clientX - touchX;
+    if (Math.abs(delta) > 46) show(index + (delta < 0 ? 1 : -1));
+    touchX = null;
+  }, { passive: true });
+
+  var start = 0;
+  try {
+    var q = new URLSearchParams(window.location.search).get('p');
+    if (q) start = Math.max(0, parseInt(q, 10) - 1) || 0;
+  } catch (e) { /* 忽略 */ }
+
+  setTheme(readTheme());
+  window.addEventListener('resize', fit);
+  fit();
+  show(start);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1819 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#070a11">
+<title>Acumen 使用说明书</title>
+<script>
+  (function () {
+    try {
+      var q = new URLSearchParams(location.search).get('theme');
+      var pref = q || localStorage.getItem('va-theme') || 'auto';
+      var light = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+      var mode = pref === 'light' || pref === 'dark' ? pref : (light ? 'light' : 'dark');
+      document.documentElement.setAttribute('data-theme', mode);
+      document.documentElement.style.colorScheme = mode;
+      var tm = document.querySelector('meta[name="theme-color"]');
+      if (tm) tm.setAttribute('content', mode === 'light' ? '#f5f6fa' : '#070a11');
+    } catch (e) { /* 忽略 */ }
+  })();
+</script>
+<style>
+  @font-face {
+    font-family: "VisionAgent Sans";
+    src: url("/static/assets/fonts/visionagent-sans.woff2?v=1") format("woff2");
+    font-weight: 100 900; font-style: normal; font-display: swap;
+  }
+  :root, :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #151112; --panel: #1c1718; --panel-2: #231d1e; --panel-3: #2c2527;
+    --border: #3a3032; --border-strong: #5c4d50;
+    --text: #f4eeef; --text-2: #d3c7c9; --muted: #b0a2a4; --muted-2: #9a8b8e;
+    --accent: #ff8a94; --accent-2: #ff6b7a; --accent-soft: rgba(255,138,148,.13);
+    --accent-line: #6e2a33; --accent-grad: linear-gradient(135deg,#c8102e,#e0142f);
+    --ok: #76dda2; --warn: #f3c969; --err: #ff7b72; --info: #91bbff;
+    --code-bg: #120e0f; --code-text: #d6c9cb; --inline-bg: rgba(255,255,255,.07);
+    --shadow: 0 24px 64px rgba(0,0,0,.52);
+    --font: "VisionAgent Sans","Noto Sans SC","HarmonyOS Sans SC","MiSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    --mono: "Cascadia Mono","Cascadia Code","JetBrains Mono",Consolas,monospace;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f5f4f4; --panel: #ffffff; --panel-2: #faf8f8; --panel-3: #f2edee;
+    --border: #e4dcdd; --border-strong: #b9acae;
+    --text: #211a1b; --text-2: #4a3f41; --muted: #6b5d5f; --muted-2: #7a6c6e;
+    --accent: #9e0c22; --accent-2: #c8102e; --accent-soft: rgba(179,18,31,.07);
+    --accent-line: #efb0b9; --accent-grad: linear-gradient(135deg,#b3121f,#c8102e);
+    --ok: #146c43; --warn: #8a4b0f; --err: #dc2626; --info: #175cd3;
+    --code-bg: #faf7f7; --code-text: #3b3032; --inline-bg: rgba(15,23,42,.06);
+    --shadow: 0 24px 64px rgba(38,22,25,.20);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.78 var(--font);
+    font-synthesis: none; font-optical-sizing: auto; font-kerning: normal;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+    background-image:
+      radial-gradient(1000px 520px at 82% -12%, var(--accent-soft), transparent 62%),
+      radial-gradient(circle at 1px 1px, rgba(148,163,184,.08) 1px, transparent 0);
+    background-size: auto, 26px 26px;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; gap: 12px;
+    padding: 11px 22px;
+    background: color-mix(in srgb, var(--bg) 84%, transparent);
+    backdrop-filter: blur(14px) saturate(140%);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.01em; }
+  .logo {
+    width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px;
+    background: var(--accent-grad); color: #fff;
+  }
+  .logo svg, .logo img { width: 18px; height: 18px; }
+  .logo img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+  .topbar .spacer { margin-left: auto; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 9px;
+    border: 1px solid var(--border-strong); background: var(--panel-3);
+    color: var(--text); font-size: 13px; cursor: pointer; font-family: inherit;
+    white-space: nowrap;
+    transition: border-color .2s, background .2s, transform .2s;
+  }
+  .btn:hover { border-color: var(--accent-line); transform: translateY(-1px); }
+  .btn.primary { background: var(--accent-grad); border-color: transparent; color: #fff; }
+  .layout {
+    display: grid; grid-template-columns: 268px minmax(0, 1fr);
+    gap: 30px; max-width: 1220px; margin: 0 auto; padding: 28px 24px 90px;
+  }
+  .toc {
+    position: sticky; top: 74px; align-self: start;
+    max-height: calc(100vh - 110px); overflow: auto;
+    padding: 14px 14px 16px; border-radius: 14px;
+    background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow);
+    font-size: 13px;
+  }
+  .toc-head { font-size: 11.5px; letter-spacing: .08em; color: var(--muted-2); text-transform: uppercase; margin-bottom: 8px; }
+  .toc ol { margin: 0; padding-left: 0; list-style: none; counter-reset: toc; }
+  .toc li { counter-increment: toc; margin: 1px 0; }
+  .toc li a {
+    display: block; padding: 5px 8px 5px 30px; border-radius: 8px;
+    color: var(--muted); position: relative; line-height: 1.45;
+  }
+  .toc li a::before {
+    content: counter(toc); position: absolute; left: 8px;
+    color: var(--muted-2); font-variant-numeric: tabular-nums; font-size: 11.5px;
+  }
+  .toc li a:hover { background: var(--accent-soft); color: var(--text); text-decoration: none; }
+  article {
+    min-width: 0; padding: 30px 34px 44px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 18px; box-shadow: var(--shadow);
+  }
+  article > h1 {
+    font-size: 30px; line-height: 1.3; margin: 0 0 6px; letter-spacing: -.02em;
+    background: linear-gradient(120deg, var(--text) 32%, var(--accent) 78%);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  h2 {
+    font-size: 21px; margin: 40px 0 12px; padding-top: 16px;
+    border-top: 1px solid var(--border); scroll-margin-top: 76px; letter-spacing: -.01em;
+  }
+  article > h2:first-of-type { margin-top: 22px; padding-top: 0; border-top: none; }
+  hr + h2 { border-top: none; padding-top: 0; margin-top: 26px; }
+  h3 { font-size: 16.5px; margin: 26px 0 8px; scroll-margin-top: 76px; }
+  h4 { font-size: 14.5px; margin: 20px 0 6px; color: var(--text-2); }
+  p, li { color: var(--text-2); }
+  strong { color: var(--text); font-weight: 650; }
+  ul, ol { padding-left: 22px; }
+  li { margin: 3px 0; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 30px 0; }
+  .hlink { margin-left: 8px; color: var(--muted-2); font-size: 14px; opacity: 0; transition: opacity .2s; }
+  h2:hover .hlink, h3:hover .hlink { opacity: 1; }
+  blockquote {
+    margin: 14px 0; padding: 10px 14px; border-radius: 10px;
+    background: var(--accent-soft); border: 1px solid var(--accent-line);
+    color: var(--text-2);
+  }
+  blockquote p { margin: 0; }
+  code {
+    font-family: var(--mono); font-size: .88em;
+    background: var(--inline-bg); padding: .12em .4em; border-radius: 5px;
+  }
+  pre {
+    position: relative; margin: 12px 0; padding: 14px 16px;
+    background: var(--code-bg); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent-2);
+    border-radius: 11px; overflow: auto; box-shadow: inset 0 1px 0 rgba(255,255,255,.03);
+  }
+  pre code { background: none; padding: 0; font-size: 12.8px; line-height: 1.65; color: var(--code-text); }
+  pre .copy {
+    position: absolute; top: 8px; right: 8px; opacity: 0;
+    padding: 3px 8px; border-radius: 6px; font-size: 11.5px;
+    border: 1px solid var(--border-strong); background: var(--panel); color: var(--muted);
+    cursor: pointer; transition: opacity .2s; font-family: var(--font);
+  }
+  pre:hover .copy { opacity: 1; }
+  pre .copy.done { color: var(--ok); border-color: var(--ok); }
+  table {
+    width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13.6px;
+    border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+  }
+  th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--panel-3); color: var(--text); font-weight: 600; font-size: 12.8px; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--accent-soft); }
+  kbd {
+    font-family: var(--mono); font-size: 11.5px; padding: 1px 6px; border-radius: 5px;
+    border: 1px solid var(--border-strong); background: var(--panel-3);
+  }
+  .foot { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted-2); font-size: 12.5px; }
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: minmax(0, 1fr); padding: 18px 12px 70px; }
+    .toc { position: static; max-height: none; order: 2; }
+    article { padding: 22px 18px 30px; order: 1; }
+    article > h1 { font-size: 24px; }
+    table { display: block; overflow-x: auto; }
+  }
+  @media (max-width: 600px) {
+    .topbar { padding: 9px 12px; gap: 8px; }
+    .topbar .brand { font-size: 13px; }
+    .topbar .logo { width: 24px; height: 24px; font-size: 10px; }
+    .chip-version { display: none; }
+    .btn { padding: 5px 9px; font-size: 12px; border-radius: 8px; }
+    .brand-text-long { display: none; }
+  }
+  @media print {
+    .topbar, .toc { display: none; }
+    body { background: #fff; color: #000; }
+    article { border: none; box-shadow: none; padding: 0; }
+    h2 { page-break-after: avoid; }
+    pre, table { page-break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <span class="logo" aria-hidden="true"><img src="/static/assets/brand/acumen-mark-small.svg" alt="" width="28" height="28"></span>
+  <span class="brand">Acumen<span class="brand-text-long"> 使用说明书</span></span>
+  <span class="chip-version">v0.1.0</span>
+  <span class="spacer"></span>
+  <button type="button" class="btn" id="theme-btn">切换主题</button>
+  <button type="button" class="btn" onclick="window.print()">打印 / 存 PDF</button>
+  <a class="btn primary" href="/">返回控制台</a>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="章节目录"><div class="toc-head">目录</div><ol><li><a href="#1-这是什么">这是什么</a></li><li><a href="#2-五分钟跑通第一个工作流">五分钟跑通第一个工作流</a></li><li><a href="#3-四个核心概念">四个核心概念</a></li><li><a href="#4-web-控制台导览">Web 控制台导览</a></li><li><a href="#5-命令行参考">命令行参考</a></li><li><a href="#6-七个内置工作流">七个内置工作流</a></li><li><a href="#7-常见任务菜谱">常见任务菜谱</a></li><li><a href="#8-模型配置大模型-视觉模型">模型配置（大模型 / 视觉模型）</a></li><li><a href="#9-数据在哪怎么备份与清理">数据在哪、怎么备份与清理</a></li><li><a href="#10-故障排查faq">故障排查（FAQ）</a></li><li><a href="#11-扩展开发">扩展开发</a></li><li><a href="#12-术语表">术语表</a></li><li><a href="#附常用命令速查">附：常用命令速查</a></li><li><a href="#附文档维护">附：文档维护</a></li></ol></nav>
+  <article>
+    <h1>Acumen 平台使用说明书</h1>
+<blockquote>
+<p>版本 0.1.0 · 适用于本机部署（Windows / Python 3.11）
+一句话：<strong>把视觉数据生产拆成可编排的工作流，把每个环节的算法能力拆成可复用的 Skill；Agent 帮你写工作流、审结果、查原因。</strong></p>
+</blockquote>
+<hr />
+<h2 id="1-这是什么">1. 这是什么<a class="hlink" href="#1-这是什么" aria-label="锚点">#</a></h2>
+<p>Acumen 是一个<strong>跑在自己电脑上的视觉数据平台</strong>，把「图片 → 标注 → 训练 → 部署」的每一步变成可复用、可单独测试的模块（Skill），再用工作流把它们串起来。</p>
+<p>它和&quot;点一下就自动标注&quot;的工具的区别：</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>普通标注工具</th>
+<th>Acumen</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>能力边界</td>
+<td>写死的几个功能</td>
+<td>Skill 可增删，加能力不改引擎和界面</td>
+</tr>
+<tr>
+<td>流程</td>
+<td>靠人点</td>
+<td>工作流 YAML 固化，可重跑、可断点续跑</td>
+</tr>
+<tr>
+<td>复现</td>
+<td>说不清上次怎么做的</td>
+<td>每次运行留下 <code>run.json</code> / 事件流 / 产物指纹</td>
+</tr>
+<tr>
+<td>大模型</td>
+<td>要么全用，要么没有</td>
+<td>只在&quot;写流程、审结果、查失败&quot;时用，算账清楚</td>
+</tr>
+</tbody>
+</table>
+<p><strong>适合谁</strong>：需要批量出伪标签、做标注质检、训练小模型、把流程固化成可交付脚本的算法/数据工程同学。</p>
+<p><strong>不适合谁</strong>：需要多人协作、权限管理、云端标注众包的团队（这是单机单用户版本，无鉴权，不要暴露公网）。</p>
+<hr />
+<h2 id="2-五分钟跑通第一个工作流">2. 五分钟跑通第一个工作流<a class="hlink" href="#2-五分钟跑通第一个工作流" aria-label="锚点">#</a></h2>
+<h3 id="21-启动">2.1 启动<a class="hlink" href="#21-启动" aria-label="锚点">#</a></h3>
+<pre><code class="language-powershell">cd visionagent
+
+# 环境自检（Python、依赖、目录、Skill 数量）
+.\.venv\Scripts\python.exe -m visionagent.cli doctor
+
+# 启动 Web 控制台
+.\.venv\Scripts\python.exe -m visionagent.cli serve --port 8770
+</code></pre>
+<p>浏览器打开 <a href="http://127.0.0.1:8770">http://127.0.0.1:8770</a>。</p>
+<blockquote>
+<p>也可以把 <code>.venv\Scripts</code> 加进 PATH，之后直接用 <code>va</code>，例如 <code>va doctor</code>、<code>va serve</code>。</p>
+</blockquote>
+<h3 id="22-造一批演示图片没有素材时">2.2 造一批演示图片（没有素材时）<a class="hlink" href="#22-造一批演示图片没有素材时" aria-label="锚点">#</a></h3>
+<pre><code class="language-powershell">.\.venv\Scripts\python.exe tools\make_demo_dataset.py --out data\demo --images 24
+</code></pre>
+<p>生成 <code>data\demo\images\*.jpg</code> 和配套真值标签 <code>data\demo\labels\*.txt</code>（三类几何图形，便于验证指标）。</p>
+<h3 id="23-跑一次预标注">2.3 跑一次预标注<a class="hlink" href="#23-跑一次预标注" aria-label="锚点">#</a></h3>
+<pre><code class="language-powershell">.\.venv\Scripts\python.exe -m visionagent.cli run quick-prelabel `
+  -i images=.\data\demo\images `
+  -p backend=mock
+</code></pre>
+<p>看到 <code>✅ succeeded</code> 就成功了。产物在 <code>runs\&lt;run_id&gt;\</code>，终端会打印标签、预览图、报告的位置。</p>
+<blockquote>
+<p><code>-p backend=mock</code> 表示不加载真实权重、用确定性模拟框跑通链路。<strong>有本地权重时去掉这个参数</strong>，见第 8 节。</p>
+</blockquote>
+<h3 id="24-看结果">2.4 看结果<a class="hlink" href="#24-看结果" aria-label="锚点">#</a></h3>
+<ul>
+<li>终端输出的 <code>report</code> 是单文件 HTML，双击即可打开；</li>
+<li>或者打开控制台 → <strong>运行监控</strong> → 点这次运行，右侧能看到步骤时间线、事件流、产物网格（图片可点开大图）。</li>
+</ul>
+<hr />
+<h2 id="3-四个核心概念">3. 四个核心概念<a class="hlink" href="#3-四个核心概念" aria-label="锚点">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>概念</th>
+<th>一句话</th>
+<th>在哪看</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Skill</strong></td>
+<td>一个能力原子：声明输入/输出端口和参数，做一件事（如&quot;YOLO 批量推理&quot;）</td>
+<td>控制台「技能目录」；<code>va skills list</code></td>
+</tr>
+<tr>
+<td><strong>Workflow</strong></td>
+<td>用 YAML 把 Skill 串成 DAG：<code>${}</code> 表达式绑定数据、支持条件/循环/重试/并发</td>
+<td><code>config/workflows/*.yaml</code>；控制台「工作流」</td>
+</tr>
+<tr>
+<td><strong>Run</strong></td>
+<td>一次执行：输入、参数、每步状态、事件、耗时、产物全部落盘</td>
+<td><code>runs/&lt;run_id&gt;/</code>；控制台「运行监控」</td>
+</tr>
+<tr>
+<td><strong>Artifact</strong></td>
+<td>可寻址产物：文件/目录 + 类型 + 大小 + sha256，下游按它取数据</td>
+<td>运行详情「产物」区</td>
+</tr>
+</tbody>
+</table>
+<h3 id="31-传数据的约定">3.1 传数据的约定<a class="hlink" href="#31-传数据的约定" aria-label="锚点">#</a></h3>
+<ul>
+<li>产物只登记在<strong>本次 run 目录</strong>内，形状是&quot;相对路径 + 类型&quot;；</li>
+<li>Skill 之间不传裸路径，传 Artifact；表达式 <code>${steps.detect.outputs.labels}</code> 就是取它；</li>
+<li>标签目录里 <code>classes.txt</code> / <code>data.yaml</code> 是类别表，<code>*.txt</code> 才是逐图标注（数标签时记得排除）。</li>
+</ul>
+<h3 id="32-断点续跑">3.2 断点续跑<a class="hlink" href="#32-断点续跑" aria-label="锚点">#</a></h3>
+<pre><code class="language-powershell">va run quick-prelabel -i images=... --run-id my-run
+va run quick-prelabel -i images=... --run-id my-run --resume
+</code></pre>
+<p>第二次会复用&quot;输入指纹没变&quot;的成功步骤（状态显示 <code>cached</code>），只重跑失败/未执行的步骤。适合跑到一半断电、或只改了后面某个参数。</p>
+<hr />
+<h2 id="4-web-控制台导览">4. Web 控制台导览<a class="hlink" href="#4-web-控制台导览" aria-label="锚点">#</a></h2>
+<h3 id="41-三层结构登录-选项目-工作台">4.1 三层结构：登录 → 选项目 → 工作台<a class="hlink" href="#41-三层结构登录-选项目-工作台" aria-label="锚点">#</a></h3>
+<p>控制台分成三层，把「账号」「项目」「具体功能」分开：</p>
+<p><strong>第 0 层：登录</strong></p>
+<p>打开平台先登录。账号密码由管理员在「设置 → 用户」里维护；首次启动会自动创建 <code>admin</code>，
+初始密码写入 <code>config/initial_admin_password.txt</code>（登录后请立刻修改）。</p>
+<p><img src="shots/login-light.png" alt="登录" /></p>
+<p><strong>第 1 层：启动器（选项目）</strong></p>
+<p>首次登录时，从启动器选项目。再次登录会恢复仍可用的上次项目，并继续打开登录前的工作台链接。启动器卡片显示名称、数据集和模型数量及上次运行，管理员可在这里新建项目。</p>
+<p><img src="shots/launcher-light.png" alt="启动器" /></p>
+<p><strong>第 2 层：工作台（选定项目后）</strong></p>
+<p>侧栏主区域是概览、数据与模型、工作流、运行监控。「工具」下可打开技能目录，「管理」下可打开设置和手册。</p>
+<blockquote>
+<p>找目录路径不用另开页面：每个输入框旁边的「浏览」就能选目录并回填绝对路径。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>页面</th>
+<th>能做什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>概览</strong></td>
+<td>当前项目状态、Skill 数量、可用工作流、最近运行、Provider 与目录；「能力地图」按类别看 Skill 分布；「最近产物」展示最近一次有图片的成功运行缩略图</td>
+</tr>
+<tr>
+<td><strong>数据与模型</strong></td>
+<td>当前项目隔离存放的数据集与模型：导入（复制）、删除、复制路径、看项目运行（见 4.3）</td>
+</tr>
+<tr>
+<td><strong>技能目录</strong></td>
+<td>按类别分组的卡片；可按关键词、类别、输入及输出类型筛选；点开看端口、参数（JSON Schema 自动生成表单），可直接「单步执行」（不走工作流，逐个技能推进）</td>
+</tr>
+<tr>
+<td><strong>工作流</strong></td>
+<td>左侧列表选流程，右侧看步骤表（依赖/条件/重试/超时/容错）、按输入定义自动渲染的运行表单、YAML 源码；填好点「运行工作流」</td>
+</tr>
+<tr>
+<td><strong>运行监控</strong></td>
+<td>左侧切换运行记录和已生成的交付包；右侧顶部显示完成步数与并行步骤，下方打开结果、步骤、事件、产物、交付包和输入与输出（见 4.5.1）</td>
+</tr>
+<tr>
+<td><strong>设置</strong></td>
+<td>外观、模型与 API、项目、用户、关于（见 4.6）</td>
+</tr>
+</tbody>
+</table>
+<p>顶栏右侧：项目 chip（点击回启动器切换）+ 账号 chip（角色徽章，点开可退出登录）。</p>
+<h3 id="42-账号与角色">4.2 账号与角色<a class="hlink" href="#42-账号与角色" aria-label="锚点">#</a></h3>
+<p>两级角色，权限在<strong>后端强制</strong>（中间件 + 路由依赖），前端隐藏按钮只是体验优化：</p>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>管理员 admin</th>
+<th>操作员 operator</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>看概览 / 技能 / 工作流 / 运行 / 文件</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>运行工作流、单步执行 Skill、使用助手</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>查看数据集与标注</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>导入/删除数据集与模型、写入标注与类别</td>
+<td>✅</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>取消运行、生成交付包</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>删除运行</td>
+<td>✅</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>新建/删除项目</td>
+<td>✅</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>改模型 Provider 与密钥</td>
+<td>✅</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>保存/删除工作流</td>
+<td>✅</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>用户管理（增删改、重置密码）</td>
+<td>✅</td>
+<td>❌</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>用户存 <code>config/users.json</code>（只存 PBKDF2 哈希，文件已 gitignore）；</li>
+<li>会话是 HMAC 签名 cookie（<code>va_session</code>，HttpOnly，7 天），密钥在 <code>config/session_secret</code>；</li>
+<li>禁用账号立即失效；不能删除/禁用最后一个管理员，也不能禁用或删除自己；</li>
+<li>管理员在「设置 → 用户」新建账号、改角色、重置密码、禁用/删除。</li>
+</ul>
+<blockquote>
+<p>单机自用可以关认证：启动时设 <code>VISIONAGENT_AUTH=off</code>（或在 <code>config/platform.yaml</code> 写 <code>auth: {enabled: false}</code>），
+此时所有请求按本机管理员处理。</p>
+</blockquote>
+<h3 id="43-数据与模型项目内隔离">4.3 数据与模型（项目内隔离）<a class="hlink" href="#43-数据与模型项目内隔离" aria-label="锚点">#</a></h3>
+<p>「数据与模型」页：<strong>一个项目管多个数据集、多个模型，各自目录物理隔离</strong>。</p>
+<pre><code>projects/&lt;项目id&gt;/
+├─ project.json        # 名称、描述、时间、归档标记
+├─ datasets/&lt;名称&gt;/    # 数据集版本（images/ labels/ data.yaml …）
+└─ models/&lt;名称&gt;/      # 模型版本（权重 + asset.json）
+</code></pre>
+<p>怎么用：</p>
+<ol>
+<li><strong>新建项目</strong>：启动器「+ 新建项目」，填名称与描述（中文名会给一个稳定的短 id，如 <code>p-cf46f2</code>）；</li>
+<li><strong>导入数据集 / 模型</strong>：点「导入数据集」或「导入模型」，填本机绝对路径 → <strong>复制</strong>进项目目录（源目录不动）；
+数据集会自动统计图片数、类别数、文件数与体积；</li>
+<li><strong>切换项目</strong>：点顶栏项目 chip 或左上角品牌回启动器；切完之后的运行都归属这个项目；</li>
+<li><strong>删除</strong>：资产可单独删；删项目需要<strong>输入完整项目名确认</strong>，会删掉项目目录（数据集+模型），运行记录保留。</li>
+</ol>
+<h4>改数据集：增删图片与历史版本</h4>
+<p>数据集跑起来之后还会变：补一批新图、剔掉拍坏的、或者发现标错了想退回去。数据集卡片上的
+**「编辑与版本」**就是干这个的（管理员）：</p>
+<ul>
+<li><strong>增加图片</strong>：填图片目录（可同时填标签目录），点「添加到数据集」。同名图片会跳过，不会覆盖；</li>
+<li><strong>删除图片</strong>：勾选后删除。图片不是物理删除，而是移进数据集里的 <code>.trash/&lt;时间戳&gt;/</code>，需要时能捞回来；</li>
+<li><strong>历史版本</strong>：每次增删之前都会自动快照一个版本。图片用<strong>硬链接</strong>保存，几乎不占额外磁盘；
+标签、类别表是真实复制，所以后续改动不会污染旧版本；</li>
+<li><strong>回滚</strong>：点某个历史版本的「回滚到此版本」，会以它为内容<strong>新建</strong>一个版本，当前版本原样保留，
+不会出现「回滚把现状冲掉」的情况；</li>
+<li>也可以随时点「手动快照」打一个基线。</li>
+</ul>
+<p>版本目录按 <code>数据集名-v2</code>、<code>-v3</code> 递增，界面上标成 v1 / v2 / v3；它们同时作为独立数据集出现在列表里，
+可以直接拿去跑工作流。</p>
+<p><strong>快照是递归的</strong>：跑过「划分数据集」的数据集有 <code>images/train</code>、<code>images/val</code> 子目录，
+快照会把子目录里的图片和标签一并纳入，不会做出一个空版本。统计、图片列表、标注读写
+也都按相对路径工作，<code>train/x.jpg</code> 与 <code>val/x.jpg</code> 同名也不会串。</p>
+<blockquote>
+<p>划分用的是 copy 模式时，<code>images/</code> 根下会保留一份原图、<code>images/train|val</code> 里另有一份。
+图片走<strong>硬链接</strong>，两份共用同一份数据、不额外占磁盘；但页面上统计的是真实文件数（会翻倍）。
+导出训练包时只收 <code>train/val</code> 里的图，不会重复打包；确认不需要原图后删掉即可。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>接口</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>追加图片</td>
+<td><code>POST /api/projects/{id}/datasets/{ds}/append</code></td>
+</tr>
+<tr>
+<td>删除图片</td>
+<td><code>DELETE /api/projects/{id}/datasets/{ds}/images</code></td>
+</tr>
+<tr>
+<td>看版本</td>
+<td><code>GET /api/projects/{id}/datasets/{ds}/versions</code></td>
+</tr>
+<tr>
+<td>手动快照</td>
+<td><code>POST /api/projects/{id}/datasets/{ds}/snapshot</code></td>
+</tr>
+<tr>
+<td>回滚成新版本</td>
+<td><code>POST /api/projects/{id}/datasets/{ds}/versions</code></td>
+</tr>
+</tbody>
+</table>
+<h4>划分数据集与导出训练包</h4>
+<p>数据集要拿去训练，需要两件事：<strong>划分 train/val</strong> 和<strong>一份能直接喂给 Ultralytics 的目录</strong>。
+这两件事都在数据集卡片上，不用离开界面。</p>
+<p><strong>划分</strong>：技能 <code>dataset.split</code>（技能目录 → 数据集 → 划分数据集）。参数：</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>val_ratio</code> / <code>test_ratio</code></td>
+<td>验证集 / 测试集比例，默认 0.2 / 0</td>
+</tr>
+<tr>
+<td><code>strategy</code></td>
+<td><code>random</code> 整体随机；<code>stratified</code> 按主类别分层，并尽量保证每类在 val 里出现</td>
+</tr>
+<tr>
+<td><code>seed</code></td>
+<td>随机种子，同输入同参数必得同划分</td>
+</tr>
+<tr>
+<td><code>copy_mode</code></td>
+<td><code>copy</code> 保留原图（默认）；<code>move</code> 把原图移进 split 子目录</td>
+</tr>
+<tr>
+<td><code>make_bundle</code></td>
+<td>是否顺带打一个训练 zip。默认关闭——数据集大时很占空间，用卡片上的「训练包」按需导出更合适</td>
+</tr>
+</tbody>
+</table>
+<p>划分完成后，数据集目录变成标准 YOLO 结构，并自动写好 <code>data.yaml</code>：</p>
+<pre><code>&lt;数据集&gt;/
+  data.yaml          path: . / train: images/train / val: images/val / nc / names
+  images/train|val   train 与 val 的图片
+  labels/train|val   同名 .txt 标签
+  split.json         每张图去了哪个 split、各 split 统计、seed
+</code></pre>
+<p><strong>导出训练包</strong>：数据集卡片点「训练包」，先看到结构体检（多少图、多少标签、是否已划分、
+有没有缺标签），再点「下载 zip」。包里固定带：</p>
+<ul>
+<li><code>data.yaml</code>：路径全是相对路径，解压到任何机器都不用改</li>
+<li><code>classes.txt</code>：类别表</li>
+<li><code>images/</code>、<code>labels/</code>：按 split 分好的数据</li>
+<li><code>README.md</code>：含可直接复制的训练命令</li>
+</ul>
+<p>解压后直接：</p>
+<pre><code class="language-bash">yolo detect train data=data.yaml model=yolo11n.pt epochs=100 imgsz=640
+</code></pre>
+<p>打包时<strong>图片走 store、只有文本才压缩</strong>——JPEG 再 deflate 没有收益，194 张图的包从
+「压缩几分钟」变成 3 秒出包。</p>
+<p><strong>训练时直接引用</strong>：训练技能（<code>train.yolo</code>）的 <code>dataset</code> 输入可以直接填项目数据集目录。
+如果该数据集还没有 <code>data.yaml</code>，训练前会自动按 <code>classes.txt</code> + 实际目录补一份，
+并在警告里提示「未划分，指标会失真，建议先跑划分」。也就是说：</p>
+<table>
+<thead>
+<tr>
+<th>你手上是</th>
+<th>训练时会发生什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>已划分的数据集</td>
+<td>直接用 <code>images/train</code>、<code>images/val</code></td>
+</tr>
+<tr>
+<td>未划分的数据集</td>
+<td>自动补 <code>data.yaml</code>（train=val=images），并警告指标不可信</td>
+</tr>
+<tr>
+<td>没有类别表</td>
+<td>直接报错，提示先补 <code>classes.txt</code></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>接口</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>导出前体检</td>
+<td><code>GET /api/projects/{id}/datasets/{ds}/export/info</code></td>
+</tr>
+<tr>
+<td>下载训练包</td>
+<td><code>GET /api/projects/{id}/datasets/{ds}/export?include_unlabeled=true</code></td>
+</tr>
+</tbody>
+</table>
+<p>隔离边界：</p>
+<table>
+<thead>
+<tr>
+<th>资源</th>
+<th>隔离方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数据集 / 模型</td>
+<td>物理隔离在 <code>projects/&lt;id&gt;/</code> 下，不同项目互不可见</td>
+</tr>
+<tr>
+<td>运行记录</td>
+<td>仍存 <code>runs/&lt;run_id&gt;/</code>，但 <code>run.json</code> 带 <code>project</code> 字段；概览、项目工作台与助手的运行查询按当前项目筛选。启动器保留跨项目的最近运行入口</td>
+</tr>
+<tr>
+<td>工作流</td>
+<td>平台级共享（流程是资产，不是数据）；运行时通过项目归属</td>
+</tr>
+<tr>
+<td>模型 Provider</td>
+<td>平台级共享（同一个 DeepSeek 网关给所有项目用）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>控制台里的工作流、Skill 单步执行和助手发起的运行，都会自动带上<strong>当前项目</strong>。
+命令行 <code>va run</code> 不归属项目（等价于平台级运行）；需要归属时用 <code>POST /api/runs</code> 带 <code>project</code> 字段。</p>
+</blockquote>
+<p>接口：<code>GET/POST /api/projects</code>、<code>GET/PATCH/DELETE /api/projects/{id}</code>、
+<code>GET/POST /api/projects/{id}/assets</code>、<code>DELETE /api/projects/{id}/assets/{dataset|model}/{name}</code>、
+<code>GET /api/projects/{id}/runs</code>。</p>
+<p><img src="shots/data-light.png" alt="数据与模型" /></p>
+<h3 id="44-上传数据集与标注yolo-目标检测">4.4 上传数据集与标注（YOLO 目标检测）<a class="hlink" href="#44-上传数据集与标注yolo-目标检测" aria-label="锚点">#</a></h3>
+<p>「数据与模型」页 → 数据集卡片上的 <strong>上传数据集</strong> / <strong>标注</strong> 按钮。</p>
+<p><strong>合并数据集</strong>（把同项目下多个数据集合成一个）：</p>
+<p><strong>删除数据集</strong>（默认进回收站，不会直接抹掉）：</p>
+<p>点数据集卡片上的「删除」→ 数据从列表消失，但<strong>文件被移到项目的 <code>.trash/</code> 里</strong>，
+页面底部「回收站」会出现这条记录，可以：</p>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>恢复</strong></td>
+<td>数据集回到列表，图片与标签原样回来（同名冲突会自动加 <code>-restored-时间</code>）</td>
+</tr>
+<tr>
+<td><strong>彻底删除</strong></td>
+<td>二次确认后从磁盘永久抹除，<strong>不可恢复</strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>软删除是<strong>同盘 rename</strong>，瞬间完成、不占额外空间；</li>
+<li>只有点「彻底删除」（或调用 <code>?purge=true</code>）才会真正删文件；</li>
+<li>删除整个项目仍然需要输入项目名确认，且会删项目目录（含 <code>.trash/</code>）。</li>
+</ul>
+<p>「数据与模型」→ <strong>合并数据集</strong> → 勾选至少 2 个源 → 填新名字 → 可先「预演」再「开始合并」。</p>
+<table>
+<thead>
+<tr>
+<th>规则</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>类别</td>
+<td>取<strong>并集</strong>（按名字去重，保持首次出现顺序），各源标签第一列<strong>自动重映射</strong></td>
+</tr>
+<tr>
+<td>同名图片</td>
+<td>默认加 <code>源数据集-</code> 前缀；也可选「跳过重复」</td>
+</tr>
+<tr>
+<td>空间</td>
+<td>同盘优先<strong>硬链接</strong>（不占额外空间），跨盘才复制</td>
+</tr>
+<tr>
+<td>安全</td>
+<td>源数据集只读不动；结果是新数据集，可随时删除</td>
+</tr>
+<tr>
+<td>可追溯</td>
+<td>目标目录写 <code>merge_manifest.json</code>（来源、类别映射、文件数）</td>
+</tr>
+</tbody>
+</table>
+<p>实测：<code>hbb-d1</code> + <code>hbb-d2</code> → 4493 图 / 5355 框 / 硬链接 4493 个 / 0 拷贝 / 用时约 37 秒。</p>
+<p><strong>上传</strong>（两种方式都行）：</p>
+<ul>
+<li>点「上传数据集」：填数据集名、类别（逗号分隔），选图片（jpg/png/bmp/webp）或 zip；
+上传后自动建立 <code>images/</code>、<code>labels/</code>、<code>classes.txt</code>；zip 里只取图片并去掉目录层级；</li>
+<li>点「从服务器导入」：填本机绝对路径，复制已有 <code>images/ labels/ classes.txt</code> 目录。</li>
+</ul>
+<p>限制：单文件 ≤40MB、单次 ≤600MB、单个数据集 ≤20000 张。</p>
+<p><strong>标注</strong>（浏览器里直接画，交互对齐 LabelImg）：</p>
+<p>从数据集卡片点击「打开标注」。工具栏上能看到切图、换类、保存和最大化快捷键。切图、切换筛选或离开页面时，工作台先保存现有修改。回到数据集卡片点击「运行标注体检」，可预填该数据集的图片和标注目录，然后提交 <code>audit-labels</code>。</p>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>快捷键</th>
+<th>效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>在图片上拖拽</td>
+<td>—</td>
+<td>画一个新框（用当前选中类别）</td>
+</tr>
+<tr>
+<td>单击框</td>
+<td>—</td>
+<td>选中（虚线高亮 + 8 个白色手柄）</td>
+</tr>
+<tr>
+<td>拖框内部</td>
+<td>—</td>
+<td>移动位置</td>
+</tr>
+<tr>
+<td>拖四角手柄</td>
+<td>—</td>
+<td>同时改宽高（对角固定）</td>
+</tr>
+<tr>
+<td>拖四边中点手柄</td>
+<td>—</td>
+<td>只改宽（左右）或只改高（上下）</td>
+</tr>
+<tr>
+<td>双击框</td>
+<td>—</td>
+<td>弹出类别选择器，换这个框的类</td>
+</tr>
+<tr>
+<td>选类别</td>
+<td><code>1</code>–<code>9</code></td>
+<td>设当前类别；有选中框时同时改它</td>
+</tr>
+<tr>
+<td>删除选中框</td>
+<td><code>Delete</code></td>
+<td></td>
+</tr>
+<tr>
+<td>撤销 / 重做</td>
+<td><code>Ctrl+Z</code> / <code>Ctrl+Shift+Z</code>（或 <code>Ctrl+Y</code>）</td>
+<td>最多 60 步</td>
+</tr>
+<tr>
+<td>复制 / 粘贴框</td>
+<td><code>Ctrl+C</code> / <code>Ctrl+V</code></td>
+<td>粘贴会偏移 10px，避免完全重叠</td>
+</tr>
+<tr>
+<td>原地复制一份</td>
+<td><code>Ctrl+D</code></td>
+<td></td>
+</tr>
+<tr>
+<td>微调位置</td>
+<td>方向键 / <code>Shift</code>+方向键</td>
+<td>1px / 10px</td>
+</tr>
+<tr>
+<td>上一张 / 下一张</td>
+<td><code>A</code> / <code>D</code>（或 <code>←</code> / <code>→</code>，无选中时）</td>
+<td>自动保存</td>
+</tr>
+<tr>
+<td>缩放画布</td>
+<td><code>Ctrl</code>+滚轮，<code>Ctrl+0</code> 复位</td>
+<td>50%–400%</td>
+</tr>
+<tr>
+<td><strong>最大化 / 退出</strong></td>
+<td><code>F</code>（<code>Esc</code> 也退出）</td>
+<td>隐藏侧栏与顶栏，画布吃满窗口</td>
+</tr>
+<tr>
+<td>立即保存</td>
+<td><code>Ctrl+S</code></td>
+<td></td>
+</tr>
+<tr>
+<td>全部框选中最后一个</td>
+<td><code>Ctrl+A</code></td>
+<td></td>
+</tr>
+<tr>
+<td>快捷键帮助</td>
+<td><code>H</code> 或 <code>?</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>顶部工具栏：撤销/重做/复制/粘贴/副本/删除/清空/缩放/适应/快捷键/最大化，按钮会按状态置灰；</li>
+<li><strong>框不会越出图片</strong>：拖拽画框、移动、缩放、粘贴、微调都会自动夹到图内；
+后端保存时也会做一次兜底裁剪（接口返回 <code>clamped</code> 表示修正了几个框），
+所以落盘的 <code>labels/*.txt</code> 一定是合法 YOLO（坐标在 <code>[0,1]</code> 且不溢出）；</li>
+<li><strong>最大化</strong>：点工具栏「⤢ 最大化」或按 <code>F</code>，隐藏左侧导航与顶栏，画布从约 520px 高变为全屏高度；
+<code>Esc</code> / 再次按 <code>F</code> 退出；切到别的页面会自动恢复；</li>
+<li>选中的框最后绘制（置顶），不会被其它框盖住；</li>
+<li>每张图自动保存为 YOLO 格式 <code>labels/&lt;同名&gt;.txt</code>（<code>class cx cy w h</code>，归一化）；</li>
+<li>左侧缩略图：绿点表示已标注；顶部进度条显示「已标注 / 总数」；</li>
+<li>右侧「类别」面板可增删类别（改动立即写 <code>classes.txt</code>）；</li>
+<li>右侧「本图标注」列出当前图的框（含 <code>宽%×高%</code>），可点选或删除。</li>
+</ul>
+<blockquote>
+<p>产出直接就是训练可用的 YOLO 目录，<code>train-from-labels</code> 可以直接吃：
+<code>va run train-from-labels -i images=...\images -i labels=...\labels</code></p>
+</blockquote>
+<p><img src="shots/dataset-merge.png" alt="合并数据集" /></p>
+<p><img src="shots/trash-restore.png" alt="回收站（软删除可恢复）" /></p>
+<p><img src="shots/workbench-v19/annotate-light-1600x1000.png" alt="标注界面" /></p>
+<p><img src="shots/annotate-max.png" alt="最大化标注（F）" /></p>
+<h4>4.5.1 看运行结果（结果页）</h4>
+<p>运行结束后，右侧默认停在「结果」页——训练和评估到底好不好，先看这里，不用在步骤列表里翻。</p>
+<p><strong>关键指标</strong>：mAP50、mAP50-95、精确率、召回率、F1、训练轮次、图片数、真值框 / 预测框。
+同名指标取第一个出现的值（一般是训练步），不会被后面的步骤覆盖成看不懂的数。</p>
+<p><strong>可视化</strong>：四张图并排，点开看大图，也能单独下载。</p>
+<table>
+<thead>
+<tr>
+<th>图</th>
+<th>什么时候有</th>
+<th>看什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>训练曲线</td>
+<td>每次训练都有</td>
+<td>mAP 随 epoch 的走势，判断是否过拟合或还没收敛</td>
+</tr>
+<tr>
+<td>混淆矩阵</td>
+<td>有评估步骤（传了 gt）</td>
+<td>哪个类别被错认成哪个类别；最后一行/列是背景，分别对应误检和漏检</td>
+</tr>
+<tr>
+<td>PR 曲线</td>
+<td>有评估步骤</td>
+<td>每个类别的召回-精确率权衡</td>
+</tr>
+<tr>
+<td>逐类 mAP50</td>
+<td>有评估步骤</td>
+<td>一眼看出哪个类别拖后腿（低于 0.7 的条目会标红）</td>
+</tr>
+</tbody>
+</table>
+<p>跑真实训练（<code>backend=ultralytics</code>）时，Ultralytics 自己生成的
+<code>results.png</code>、<code>confusion_matrix.png</code>、<code>val_batch*_pred.jpg</code> 也会一并登记进来，
+名称分别是「训练曲线」「混淆矩阵」「验证集预测样例」。</p>
+<blockquote>
+<p>图是平台自己用 PIL 画的，不依赖 matplotlib——打包版和同事机器上都能出图。
+出图失败只会给一条警告，不会让训练/评估本身失败。</p>
+</blockquote>
+<p><strong>左侧运行列表</strong>会直接显示 mAP50，多次训练可以横向比较，不用逐个点开。</p>
+<p><img src="shots/v26-run-results.png" alt="运行结果页" /></p>
+<h3 id="45-助手">4.5 助手<a class="hlink" href="#45-助手" aria-label="锚点">#</a></h3>
+<p>在工作台顶栏点「助手」或按 <code>Ctrl+K</code> 展开抽屉。可以用自然语言提交工作流、查看当前项目的运行，或生成工作流草案。</p>
+<table>
+<thead>
+<tr>
+<th>你说</th>
+<th>会发生什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>「跑 quick-prelabel，图片在 D:\data\demo\images，没有权重先用 mock」</td>
+<td>直接启动运行，抽屉里给出 run_id 和「打开运行监控」按钮</td>
+</tr>
+<tr>
+<td>「上次运行怎么样」</td>
+<td>查真实状态（规则路由，不经过模型，不会编造）</td>
+</tr>
+<tr>
+<td>「刚才那次为什么失败」</td>
+<td>读事件流给根因和 3 条修复建议</td>
+</tr>
+<tr>
+<td>「有哪些工作流 / 技能 / 运行记录」</td>
+<td>列清单</td>
+</tr>
+<tr>
+<td>「用 VLM 给图片打伪标签，然后出体检报告」</td>
+<td>生成工作流草案（可保存为工作流并打开）</td>
+</tr>
+</tbody>
+</table>
+<p>生成的草案点「保存为工作流」会先做编译校验再写入 <code>config/workflows/</code>，随后自动出现在「工作流」页；
+如果跑的是 <code>agent-plan</code> 工作流（而不是助手），它默认也会自动安装。</p>
+<ul>
+<li>快捷键：<code>Ctrl+K</code> 聚焦输入框，<code>Enter</code> 发送、<code>Shift+Enter</code> 换行，<code>Esc</code> 收起抽屉；</li>
+<li>抽屉里每条回复带动作卡片：运行卡片（run_id + 跳转）、草案卡片（展开 YAML / 保存 / 复制）、状态卡片、诊断卡片；</li>
+<li>没有可用模型时会降级为<strong>关键词规则</strong>（跑工作流、查状态、列清单仍然可用）；</li>
+<li>对话按账号与项目保存在浏览器会话中，切项目时切换上下文。回复标明「规则处理」「模型处理」或「已降级」。</li>
+</ul>
+<blockquote>
+<p>助手只做三件事：把话变成动作、把动作交给工作流执行、把结果翻译成人话。
+所有真实计算仍在工作流里，可在「运行监控」复核。</p>
+</blockquote>
+<h3 id="46-设置子页面">4.6 设置（子页面）<a class="hlink" href="#46-设置子页面" aria-label="锚点">#</a></h3>
+<p>在侧栏「管理」或顶栏齿轮打开设置。这里有五个分区。</p>
+<table>
+<thead>
+<tr>
+<th>分区</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>外观</strong></td>
+<td>主题三选一（明亮 / 暗黑 / 跟随系统）+ <strong>字体大小四档</strong>（92% / 100% / 108% / 116%）+ 界面动效开关 + 快捷键速查</td>
+</tr>
+<tr>
+<td><strong>模型与 API</strong></td>
+<td>Provider 卡片：类型、模型、接口地址、密钥状态（掩码）、测试连接、拉取模型列表、设为默认、编辑/删除（见第 8 节；仅管理员可改）</td>
+</tr>
+<tr>
+<td><strong>项目</strong></td>
+<td>当前项目信息、切换/新建、重命名、删除、数据集与模型入口、隔离规则说明</td>
+</tr>
+<tr>
+<td><strong>用户</strong></td>
+<td>账号列表、新建、改角色（管理员/操作员）、重置密码、禁用/删除（仅管理员可见）</td>
+</tr>
+<tr>
+<td><strong>关于</strong></td>
+<td>版本、Skill/工作流数量、运行目录、配置位置、文档链接、设计约定</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>顶栏<strong>齿轮</strong>与左侧「设置」等价，都进这个页面；</li>
+<li>顶栏<strong>月亮/太阳图标</strong>可一键切明暗，不必进设置；</li>
+<li>偏好保存在本浏览器（<code>localStorage</code>），刷新不丢；URL 参数可临时指定：<code>?theme=light</code>、<code>?theme=dark</code>、<code>?theme=auto</code>、<code>?motion=off</code>。</li>
+</ul>
+<p><img src="shots/settings-models-light.png" alt="设置 · 模型与 API" /></p>
+<p><img src="shots/settings-users-light.png" alt="设置 · 用户" /></p>
+<h3 id="47-交付包一键出客户验收文档">4.7 交付包（一键出客户验收文档）<a class="hlink" href="#47-交付包一键出客户验收文档" aria-label="锚点">#</a></h3>
+<p>交付/验收时客户要看的不是&quot;你跑通了&quot;，而是：<strong>用了哪批数据、类别怎么定义、指标多少、参数是什么、出问题怎么复现</strong>。
+这些信息平台每次运行都记着（<code>run.json</code> + 事件流 + 产物哈希），交付包把它们汇总成<strong>单文件 HTML</strong>。</p>
+<p><strong>在控制台</strong>，选择一次已结束的运行，点击「生成交付包」，可填写客户、项目和结论，生成完成后下载。运行监控左栏的「交付包」列出当前项目各次运行的已有文件。同一次运行显示最新生成的版本，可以直接下载。</p>
+<p><strong>在命令行</strong>：</p>
+<pre><code class="language-powershell">va deliver 20261125-101745-quick-prelabel-d089 `
+    --title &quot;风机叶片预标注 · 交付包&quot; `
+    --client &quot;XX 制造&quot; --project &quot;叶片巡检&quot; `
+    --note &quot;预标注 16 框，低置信 4 框待复核&quot; `
+    --save D:\交付\叶片巡检-v1.html
+</code></pre>
+<p>交付包里包含：</p>
+<table>
+<thead>
+<tr>
+<th>板块</th>
+<th>内容</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>封面</td>
+<td>客户、项目、run_id、状态、起止时间、耗时</td>
+<td>文档标识</td>
+</tr>
+<tr>
+<td>关键结果</td>
+<td>mAP50 / mAP50-95 / P / R / 图片数 / 框数 / 类别数 / 产物数</td>
+<td>一眼看结果</td>
+</tr>
+<tr>
+<td>类别定义</td>
+<td>类别表 + 每类框数</td>
+<td>和客户对齐口径</td>
+</tr>
+<tr>
+<td>训练配方</td>
+<td>backbone、epochs、imgsz、batch、device、seed</td>
+<td>证明可复现</td>
+</tr>
+<tr>
+<td>执行步骤</td>
+<td>每步 skill、状态、耗时、说明</td>
+<td>过程留痕</td>
+</tr>
+<tr>
+<td>标注样例</td>
+<td>叠框预览图（内嵌 base64）</td>
+<td>直观效果</td>
+</tr>
+<tr>
+<td>产物清单</td>
+<td>每个产物的路径 / 类型 / 大小 / <strong>sha256</strong></td>
+<td>审厂追溯</td>
+</tr>
+<tr>
+<td>复现方式</td>
+<td><code>va run ...</code> 完整命令（含全部参数）</td>
+<td>换人也能跑</td>
+</tr>
+<tr>
+<td>需要关注</td>
+<td>错误与告警（密钥自动脱敏）</td>
+<td>风险提示</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>文件默认落在 <code>runs/&lt;run_id&gt;/deliverable/delivery.html</code>，<strong>自包含、离线可打开、可直接打印存档</strong>；</li>
+<li>也可通过接口拿：<code>POST /api/runs/{id}/deliverable</code> → <code>{url}</code>，再 <code>GET</code> 下载；</li>
+<li>图片内嵌有预算控制（默认最多 12 张、单张压缩到 900px），体积一般在 100–300KB。</li>
+</ul>
+<p><img src="shots/delivery-package.png" alt="交付包" /></p>
+<h3 id="48-界面上的使用说明">4.8 界面上的「使用说明」<a class="hlink" href="#48-界面上的使用说明" aria-label="锚点">#</a></h3>
+<p>三个入口，随时可查：</p>
+<ul>
+<li>左侧导航底部 <strong>使用说明</strong>（新标签页打开，建议直接收藏）；</li>
+<li>顶栏右侧 <strong>?</strong> 图标；</li>
+<li>设置 → 外观 → <strong>打开说明书</strong>。</li>
+</ul>
+<p>也可以直接记短链：<a href="http://127.0.0.1:8770/manual">http://127.0.0.1:8770/manual</a>（等价于 <code>/static/manual.html</code>）。
+手册页自带目录、代码复制、打印/存 PDF、明暗切换，且与控制台共用主题偏好。</p>
+<hr />
+<h2 id="5-命令行参考">5. 命令行参考<a class="hlink" href="#5-命令行参考" aria-label="锚点">#</a></h2>
+<p>所有命令都支持 <code>--home &lt;目录&gt;</code> 指定平台根目录（默认当前目录或环境变量 <code>VISIONAGENT_HOME</code>）。</p>
+<h3 id="51-查看能力">5.1 查看能力<a class="hlink" href="#51-查看能力" aria-label="锚点">#</a></h3>
+<pre><code class="language-powershell">va skills list                    # 全部 Skill（类别、id、名称、依赖是否就绪）
+va skills list --category viz     # 只看可视化类
+va skills show autolabel.yolo     # 端口 + 参数 + JSON Schema
+va skills validate                # 注册表自检（id 冲突、端口非法等）
+</code></pre>
+<h3 id="52-工作流">5.2 工作流<a class="hlink" href="#52-工作流" aria-label="锚点">#</a></h3>
+<pre><code class="language-powershell">va workflows list                 # 内置工作流一览
+va workflows show quick-prelabel  # 输入、步骤、条件
+va workflows validate             # 全部校验（含类型兼容 warning）
+</code></pre>
+<h3 id="53-运行">5.3 运行<a class="hlink" href="#53-运行" aria-label="锚点">#</a></h3>
+<pre><code class="language-powershell">va run &lt;名称或YAML路径&gt; [-i 输入=值 ...] [-p 参数=值 ...] [--run-id ID] [--resume] [--json] [-q]
+</code></pre>
+<ul>
+<li><code>-i</code> / <code>--input</code>：工作流输入，值会先按 JSON 解析，失败再按字符串（<code>[\&quot;cat\&quot;,\&quot;dog\&quot;]</code>、<code>true</code>、<code>0.35</code> 都可以）；</li>
+<li><code>-p</code> / <code>--param</code>：运行参数，覆盖 YAML 里的默认值；</li>
+<li><code>--run-id</code>：指定运行 ID（配合 <code>--resume</code> 续跑）；</li>
+<li><code>--json</code>：额外输出结构化结果，便于脚本消费；</li>
+<li><code>-q</code>：不打印实时事件。</li>
+</ul>
+<h3 id="54-运行记录">5.4 运行记录<a class="hlink" href="#54-运行记录" aria-label="锚点">#</a></h3>
+<pre><code class="language-powershell">va runs list --limit 20
+va runs show &lt;run_id&gt;             # 完整 run.json
+</code></pre>
+<h3 id="55-模型配置">5.5 模型配置<a class="hlink" href="#55-模型配置" aria-label="锚点">#</a></h3>
+<pre><code class="language-powershell">va providers list                      # 看所有 provider、密钥状态与默认项
+va providers test example              # 真发一次最小请求验证连通性
+va providers models example            # 拉取该网关的模型列表
+va providers set-default deepseek      # 切换默认 provider
+va providers set-key deepseek          # 交互式写入密钥（不回显、不进命令历史）
+</code></pre>
+<h3 id="56-http-接口给脚本别的系统用">5.6 HTTP 接口（给脚本/别的系统用）<a class="hlink" href="#56-http-接口给脚本别的系统用" aria-label="锚点">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>POST</td>
+<td><code>/api/agent/chat</code></td>
+<td>常驻助手的后端：<code>{message, history}</code> → <code>{reply, actions}</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/runs</code></td>
+<td>启动工作流：<code>{workflow, inputs, params}</code> → <code>{run_id}</code></td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/runs/{id}</code> / <code>/api/runs/{id}/events</code></td>
+<td>运行状态 / 增量事件</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/workflows</code></td>
+<td>保存工作流 YAML（会先编译校验）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/skills/{id}/run</code></td>
+<td>单步执行一个 Skill（记录 skill 字段，可再执行）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="57-其他">5.7 其他<a class="hlink" href="#57-其他" aria-label="锚点">#</a></h3>
+<pre><code class="language-powershell">va doctor                         # 环境/依赖/Provider/Skill 自检
+va serve --port 8770              # 启动控制台（127.0.0.1）
+va plan &quot;用已有 YOLO 模型给图片打预标注并出报告&quot; --save my.yaml
+va plan &quot;...&quot; --save my.yaml --run -i images=D:\data\demo\images   # 生成并立即运行
+</code></pre>
+<p><code>va plan</code> 是 Agent 入口：有可用大模型时让它生成工作流 YAML 并用编译器校验（失败自动回炉重试，最多 3 轮）；没有大模型时按关键词模板降级生成，<strong>不会假装成功</strong>。</p>
+<hr />
+<h2 id="6-七个内置工作流">6. 七个内置工作流<a class="hlink" href="#6-七个内置工作流" aria-label="锚点">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>什么时候用</th>
+<th>必需输入</th>
+<th>产出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>quick-prelabel</code></td>
+<td>有历史 YOLO 权重，先批量出伪标签</td>
+<td><code>images</code></td>
+<td>标签集、预览图、低置信度清单、总览图、HTML 报告</td>
+</tr>
+<tr>
+<td><code>vlm-bootstrap</code></td>
+<td>没有可用模型，靠多模态大模型冷启动</td>
+<td><code>images</code>（+<code>classes</code>）</td>
+<td>伪标签、原始响应、失败清单、报告</td>
+</tr>
+<tr>
+<td><code>audit-labels</code></td>
+<td>已有标注，做质量体检与交付</td>
+<td><code>images</code>、<code>labels</code></td>
+<td>分布图、叠框图、总览图、人工vs自动对比、报告、环境快照、审计事件</td>
+</tr>
+<tr>
+<td><code>dataset-audit</code></td>
+<td>新到一批素材，先固化版本再体检</td>
+<td><code>images</code>、<code>labels</code></td>
+<td>数据集版本（含 data.yaml）、train/val 划分、校验问题、统计</td>
+</tr>
+<tr>
+<td><code>train-from-labels</code></td>
+<td>从标注训练到可部署模型</td>
+<td><code>dataset</code></td>
+<td>权重、训练指标、导出模型、（可选）评估指标</td>
+</tr>
+<tr>
+<td><code>agent-plan</code></td>
+<td>不知道该用哪个流程，用自然语言描述</td>
+<td><code>text</code></td>
+<td>可校验的工作流 YAML，<strong>并自动安装到工作流目录</strong>（+ 可选标注体检）</td>
+</tr>
+<tr>
+<td><code>hello</code></td>
+<td>验证安装/引擎是否正常</td>
+<td>无</td>
+<td>文本产物</td>
+</tr>
+</tbody>
+</table>
+<h3 id="61-输入怎么填">6.1 输入怎么填<a class="hlink" href="#61-输入怎么填" aria-label="锚点">#</a></h3>
+<p><strong>图片目录</strong>：<code>D:\data\demo\images</code>，支持子目录递归。
+<strong>标签目录</strong>：YOLO 是 <code>*.txt</code> 目录（可带 <code>classes.txt</code>/<code>data.yaml</code>）；也支持 COCO <code>.json</code>、LabelMe 目录、CSV，格式自动识别。
+<strong>数据集目录</strong>：含 <code>data.yaml</code>，<code>images/</code> 与 <code>labels/</code> 平行（<code>dataset-audit</code> 的产出直接可用）。
+<strong>模型路径</strong>：本地 <code>.pt</code> / <code>.onnx</code> 的绝对路径，或放在 <code>.cache\visionagent\models\</code> 下的文件名。</p>
+<h3 id="62-常用参数">6.2 常用参数<a class="hlink" href="#62-常用参数" aria-label="锚点">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>作用</th>
+<th>典型值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>backend</code></td>
+<td>推理/训练后端</td>
+<td><code>auto</code>（默认，有真权重就用）/ <code>mock</code>（无权重演示）/ <code>ultralytics</code></td>
+</tr>
+<tr>
+<td><code>conf</code> / <code>iou</code></td>
+<td>置信度与 NMS 阈值</td>
+<td><code>0.25</code> / <code>0.45</code></td>
+</tr>
+<tr>
+<td><code>imgsz</code></td>
+<td>推理/训练输入尺寸</td>
+<td><code>640</code></td>
+</tr>
+<tr>
+<td><code>device</code></td>
+<td>计算设备</td>
+<td><code>auto</code> / <code>cpu</code> / <code>0</code></td>
+</tr>
+<tr>
+<td><code>epochs</code></td>
+<td>训练轮数</td>
+<td><code>50</code>（演示用 <code>2</code>）</td>
+</tr>
+<tr>
+<td><code>skip_viz</code></td>
+<td>只要标签不出图</td>
+<td><code>true</code> / <code>false</code></td>
+</tr>
+<tr>
+<td><code>provider_name</code></td>
+<td>用哪个大模型 provider</td>
+<td>默认取平台配置，如 <code>openai_compat</code> / <code>ollama</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="7-常见任务菜谱">7. 常见任务菜谱<a class="hlink" href="#7-常见任务菜谱" aria-label="锚点">#</a></h2>
+<h3 id="71-给一批新图打预标签有-yolo-权重">7.1 给一批新图打预标签（有 YOLO 权重）<a class="hlink" href="#71-给一批新图打预标签有-yolo-权重" aria-label="锚点">#</a></h3>
+<pre><code class="language-powershell">va run quick-prelabel -i images=D:\data\new_batch\images `
+  -i model=D:\weights\best.pt `
+  -p conf=0.3 -p skip_viz=false
+</code></pre>
+<p>跑完把 <code>runs\&lt;id&gt;\steps\detect\out\labels\</code> 交给标注同学复核；<code>low_confidence</code> 是建议优先看的那批框。</p>
+<h3 id="72-没有模型用大模型先粗标">7.2 没有模型，用大模型先粗标<a class="hlink" href="#72-没有模型用大模型先粗标" aria-label="锚点">#</a></h3>
+<pre><code class="language-powershell"># 先配好 provider（见第 8 节），然后：
+va run vlm-bootstrap -i images=D:\data\new_batch\images `
+  -i 'classes=[&quot;person&quot;,&quot;helmet&quot;,&quot;vest&quot;]'
+</code></pre>
+<p>产物里 <code>summary</code> 有调用次数与 token 估算，<code>failures</code> 列出失败图片及原因，<code>labels_json</code> 保留模型原始回答便于追溯。</p>
+<h3 id="73-检查人工标注质量">7.3 检查人工标注质量<a class="hlink" href="#73-检查人工标注质量" aria-label="锚点">#</a></h3>
+<pre><code class="language-powershell">va run audit-labels -i images=D:\data\demo\images -i labels=D:\data\demo\labels
+</code></pre>
+<p>报告里会列出：空图比例、类别失衡、极小框、重复框、越界框、类别表里完全没出现的类。</p>
+<h3 id="74-人工-vs-自动对比">7.4 人工 vs 自动对比<a class="hlink" href="#74-人工-vs-自动对比" aria-label="锚点">#</a></h3>
+<pre><code class="language-powershell">va run audit-labels -i images=... -i labels=D:\data\gt_labels -i auto_labels=D:\runs\...\labels
+</code></pre>
+<p><code>viz.compare</code> 会输出双色对比图和 precision/recall 近似值，快速判断模型漏标/误标在哪。</p>
+<h3 id="75-从标注到模型">7.5 从标注到模型<a class="hlink" href="#75-从标注到模型" aria-label="锚点">#</a></h3>
+<pre><code class="language-powershell"># 1) 固化数据集 + 划分
+va run dataset-audit -i images=D:\data\demo\images -i labels=D:\data\demo\labels
+
+# 2) 用上一步 datasets\dataset 目录训练、导出
+va run train-from-labels -i dataset=runs\&lt;id&gt;\steps\ingest\out\datasets\dataset `
+  -p epochs=50 -p backend=ultralytics
+</code></pre>
+<p>CPU 环境很慢，建议先 <code>-p epochs=2 -p backend=mock</code> 验证参数与产物结构，再上有 GPU 的机器。</p>
+<h3 id="76-描述需求让-agent-起草并自动装进平台">7.6 描述需求，让 Agent 起草并自动装进平台<a class="hlink" href="#76-描述需求让-agent-起草并自动装进平台" aria-label="锚点">#</a></h3>
+<p>两种入口，都会把结果<strong>装进 <code>config/workflows/</code></strong>，跑完就能在「工作流」页看到并直接运行：</p>
+<pre><code class="language-powershell"># 入口 1：控制台「工作流」页跑 agent-plan（推荐）
+#   text=用 VLM 给图片打伪标签，然后出体检报告
+#   install=true（默认）→ 生成后自动安装
+
+# 入口 2：命令行
+va plan &quot;把标注数据训练并导出 onnx&quot; --save train.yaml     # 只落盘到指定位置，不安装
+va run agent-plan -i &quot;text=用 VLM 给图片打伪标签并出体检报告&quot;   # 生成 + 安装 + 可立即运行
+va run vlm-pseudo-label-and-report -i images=D:\data\demo\images -i &quot;classes=[circle,rect,triangle]&quot;
+</code></pre>
+<ul>
+<li>安装时会先做<strong>编译校验</strong>：skill 不存在、端口写错、有环 → 直接拒绝，不会污染工作流目录；</li>
+<li>重名默认自动改名（<code>-2</code>、<code>-3</code>），参数 <code>install_conflict</code> 可选 <code>rename|overwrite|error</code>；</li>
+<li>文件名即工作流名，YAML 内 <code>name</code> 会同步，避免列表里出现两个同名流程；</li>
+<li>安装产物在「运行监控」的 <code>install</code> 步骤里能看到路径与步数；也能在运行详情的 YAML 产物上点「安装为工作流」手动补装。</li>
+</ul>
+<blockquote>
+<p>生成的质量取决于描述的具体程度：说清&quot;处理什么目录、用哪条路线（YOLO 权重 / VLM / 训练）、要什么产出&quot;，
+生成的工作流通常一次就能跑。装完先点「运行工作流」跑一遍最稳。</p>
+</blockquote>
+<hr />
+<h2 id="8-模型配置大模型-视觉模型">8. 模型配置（大模型 / 视觉模型）<a class="hlink" href="#8-模型配置大模型-视觉模型" aria-label="锚点">#</a></h2>
+<p>平台里所有需要大模型的地方——VLM 批量标注、Agent 规划、标注审阅、失败解释——都用同一份模型配置。
+<strong>不用改代码、不用重启</strong>：在控制台「设置 → 模型与 API」配置，保存后立即生效。</p>
+<h3 id="81-在控制台里配推荐">8.1 在控制台里配（推荐）<a class="hlink" href="#81-在控制台里配推荐" aria-label="锚点">#</a></h3>
+<p>左侧导航 <strong>设置 → 模型与 API</strong> → 卡片列表 → 「+ 新增 Provider」或「编辑」：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>说明</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>标识 name</td>
+<td>唯一名字，小写字母/数字/<code>_</code>/<code>-</code></td>
+<td><code>example</code>、<code>deepseek</code>、<code>local</code></td>
+</tr>
+<tr>
+<td>类型 kind</td>
+<td><code>openai</code>（任意兼容网关）/ <code>ollama</code> / <code>anthropic</code> / <code>mock</code></td>
+<td><code>openai</code></td>
+</tr>
+<tr>
+<td>接口地址 base_url</td>
+<td>到 <code>/v1</code> 为止</td>
+<td><code>https://api.deepseek.com/v1</code></td>
+</tr>
+<tr>
+<td>模型 model</td>
+<td>文本模型</td>
+<td><code>deepseek-chat</code></td>
+</tr>
+<tr>
+<td>视觉模型 vision_model</td>
+<td>能看图的模型；留空则复用 model</td>
+<td><code>example-c1</code></td>
+</tr>
+<tr>
+<td>API Key</td>
+<td>粘贴后保存；<strong>不回显</strong>，列表只显示 <code>sk-ab***yz</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td>密钥环境变量 api_key_env</td>
+<td>不填 key 时从这个环境变量读</td>
+<td><code>DEEPSEEK_API_KEY</code></td>
+</tr>
+<tr>
+<td>temperature / max_tokens / 超时 / 重试</td>
+<td>调用参数</td>
+<td><code>0.2 / 4096 / 120 / 2</code></td>
+</tr>
+</tbody>
+</table>
+<p>卡片上的操作：</p>
+<ul>
+<li><strong>测试连接</strong>：真发一次最小请求，返回耗时与模型名（失败会给出 auth / rate_limit / network 等归类）；</li>
+<li><strong>模型列表</strong>：按 <code>base_url</code> 拉 <code>/models</code>（Ollama 走 <code>/api/tags</code>），点条目复制模型 id；</li>
+<li><strong>设为默认</strong>：之后所有 skill 默认用它；</li>
+<li><strong>编辑 / 删除</strong>：删除会同时清掉本机保存的密钥；当前默认 provider 不能直接删。</li>
+</ul>
+<blockquote>
+<p>本机已预置五个 provider：<code>local-vlm</code>（本地部署 Qwen3-VL-32B，网关 <code>vlm-gateway.example.com</code>，<strong>VLM 标注推荐</strong>）、
+<code>example</code>（DeepSeek 网关，默认，支持图片）、<code>deepseek</code>（官方接口，待填 key）、<code>local</code>（Ollama）、<code>mock</code>（离线兜底）。</p>
+</blockquote>
+<h3 id="811-用-qwen3-vl-做自动标注本机已配好">8.1.1 用 Qwen3-VL 做自动标注（本机已配好）<a class="hlink" href="#811-用-qwen3-vl-做自动标注本机已配好" aria-label="锚点">#</a></h3>
+<p><code>local-vlm</code> 已经接入并且实测通过（204ms 响应、13 个可用模型）：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>kind</td>
+<td><code>openai</code></td>
+</tr>
+<tr>
+<td>base_url</td>
+<td>`https://vlm-gateway.example.com/v1</td>
+</tr>
+<tr>
+<td>model / vision_model</td>
+<td><code>local-qwen3-vl-32b</code></td>
+</tr>
+<tr>
+<td>api_key_env</td>
+<td><code>LOCAL_VLM_API_KEY</code></td>
+</tr>
+</tbody>
+</table>
+<p>三种用法：</p>
+<pre><code class="language-powershell"># 1) 跑 VLM 冷启动工作流（推荐，一次产出标签 + 校验 + 总览 + 报告）
+va run vlm-bootstrap -i images=D:\data\blade\images `
+    -i &quot;classes=[blade,crack,erosion]&quot; `
+    -p provider_name=local-vlm -p max_images=2
+
+# 2) 不知道类别时让模型自己命名
+va run vlm-bootstrap -i images=D:\data\blade\images `
+    -p provider_name=local-vlm -p allow_new_classes=true
+
+# 3) 单步执行（控制台「技能目录」→ 选中技能 → 单步执行，或 HTTP）
+#    params: {&quot;provider_name&quot;: &quot;local-vlm&quot;, &quot;allow_new_classes&quot;: true}
+</code></pre>
+<p>控制台里跑同一个工作流：<strong>工作流 → vlm-bootstrap → 运行参数 <code>provider_name</code> 填 <code>local-vlm</code></strong>。</p>
+<blockquote>
+<p>想让整个平台默认用它（Agent 规划、审阅也走它）：模型页卡片点「设为默认」，
+或 <code>va providers default local-vlm</code>。默认换成纯视觉模型后，Agent 规划质量可能变化，建议保留 <code>example</code> 做规划、<code>local-vlm</code> 专做标注。</p>
+</blockquote>
+<p><strong>输出格式（重要）</strong>：VLM 标注产出的 <code>labels/*.txt</code> 是<strong>标准 5 列</strong>（<code>class cx cy w h</code>），
+可以直接喂给 <code>train-from-labels</code>。置信度不进标签文件，保留在 <code>raw_results.json</code> 与 summary 里
+（ultralytics 只接受 5 列，多一列会把整批图判成 corrupt）。</p>
+<h3 id="82-密钥存在哪">8.2 密钥存在哪<a class="hlink" href="#82-密钥存在哪" aria-label="锚点">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>内容</th>
+<th>位置</th>
+<th>是否入库</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>连接信息（base_url / model / …）</td>
+<td><code>config/providers.yaml</code></td>
+<td>是（不含密钥）</td>
+</tr>
+<tr>
+<td>API Key</td>
+<td><code>config/local.yaml</code> 的 <code>provider_keys</code></td>
+<td><strong>否</strong>（.gitignore）</td>
+</tr>
+<tr>
+<td>也可用环境变量</td>
+<td><code>api_key_env</code> 指定的变量</td>
+<td>否</td>
+</tr>
+</tbody>
+</table>
+<p>解析顺序：<strong>控制台保存的密钥 → 环境变量</strong>。所以 CI/服务器上可以完全不写文件，只设环境变量。</p>
+<p>命令行也可以直接用环境变量临时覆盖某个 provider：</p>
+<pre><code class="language-powershell">$env:VISIONAGENT_KEY_EXAMPLE = &quot;sk-...&quot;   # 对应 provider 名大写
+</code></pre>
+<h3 id="83-http-接口给脚本别的系统用">8.3 HTTP 接口（给脚本/别的系统用）<a class="hlink" href="#83-http-接口给脚本别的系统用" aria-label="锚点">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GET</td>
+<td><code>/api/providers</code></td>
+<td>列表（含 <code>has_key</code> / <code>key_source</code> / <code>masked_key</code>，无明文）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/providers/{name}</code></td>
+<td>单个详情</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/providers</code></td>
+<td>新增或更新（body 同表单；<code>api_key</code> 只在写入时用）</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/providers/{name}</code></td>
+<td>删除（默认 provider 返回 409）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/providers/{name}/default</code></td>
+<td>设为默认</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/providers/{name}/test</code></td>
+<td>真发一次最小请求验证</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/providers/{name}/models</code></td>
+<td>拉取可用模型列表</td>
+</tr>
+</tbody>
+</table>
+<p>示例：</p>
+<pre><code class="language-powershell">curl.exe -X POST http://127.0.0.1:8770/api/providers -H &quot;Content-Type: application/json&quot; -d '{
+  &quot;name&quot;: &quot;deepseek&quot;, &quot;kind&quot;: &quot;openai&quot;,
+  &quot;base_url&quot;: &quot;https://api.deepseek.com/v1&quot;,
+  &quot;model&quot;: &quot;deepseek-chat&quot;, &quot;api_key_env&quot;: &quot;DEEPSEEK_API_KEY&quot;,
+  &quot;api_key&quot;: &quot;sk-xxx&quot;, &quot;set_default&quot;: true
+}'
+curl.exe -X POST http://127.0.0.1:8770/api/providers/deepseek/test
+</code></pre>
+<h3 id="84-yolo-权重离线">8.4 YOLO 权重（离线）<a class="hlink" href="#84-yolo-权重离线" aria-label="锚点">#</a></h3>
+<ol>
+<li>把 <code>.pt</code> 放到 <code>.cache\visionagent\models\</code>，或直接用绝对路径传给 <code>-i model=</code>；</li>
+<li><code>backend</code> 用 <code>auto</code>（默认）：本地有文件就真推理，没有就报错并提示，<strong>不会偷偷联网下载</strong>；</li>
+<li>ONNX 推理需要 <code>onnxruntime</code>（已装）；导出 ONNX 需要 <code>onnx</code>（<code>pip install onnx</code>）。</li>
+</ol>
+<h3 id="85-用哪个模型">8.5 用哪个模型<a class="hlink" href="#85-用哪个模型" aria-label="锚点">#</a></h3>
+<ul>
+<li>纯文本任务（规划、解释、写提示词）用便宜的 <code>deepseek-chat</code> 即可；</li>
+<li>视觉任务（VLM 打标）必须选<strong>支持图片输入</strong>的模型或网关，否则会报 400；</li>
+<li>换模型不用改代码：<code>-p provider_name=ollama -p model=qwen2.5vl:7b</code>；</li>
+<li>没有可用模型时用 <code>mock</code>：流程能跑通但<strong>结果没有意义</strong>，<code>summary.mock=true</code> 会标明。</li>
+</ul>
+<hr />
+<h2 id="9-数据在哪怎么备份与清理">9. 数据在哪、怎么备份与清理<a class="hlink" href="#9-数据在哪怎么备份与清理" aria-label="锚点">#</a></h2>
+<pre><code>visionagent\
+├─ runs\        # 每次运行的输入快照、事件、产物（占空间最多）
+├─ data\        # 你自己的素材
+├─ .cache\      # 模型缓存、临时文件（可删，会重新生成）
+├─ config\      # 平台配置、Provider、工作流
+└─ src\         # 代码
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>需求</th>
+<th>做法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>备份某次结果</td>
+<td>整个 <code>runs\&lt;run_id&gt;\</code> 拷走即可（产物相对路径 + sha256 齐全）</td>
+</tr>
+<tr>
+<td>清理磁盘</td>
+<td>删 <code>runs\</code> 下旧目录；<code>runs\.tmp\</code> 可随时清空</td>
+</tr>
+<tr>
+<td>迁移平台</td>
+<td>拷代码 + <code>config\</code> + 需要的 <code>runs\</code>；<code>data\</code> 自行安排</td>
+</tr>
+<tr>
+<td>看某次用了什么参数</td>
+<td><code>runs\&lt;run_id&gt;\run.json</code> 里有完整输入、参数、环境快照</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="10-故障排查faq">10. 故障排查（FAQ）<a class="hlink" href="#10-故障排查faq" aria-label="锚点">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>原因</th>
+<th>解决</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>未找到本地权重</code></td>
+<td>离线环境不允许自动下载</td>
+<td>把 <code>.pt</code> 放进 <code>.cache\visionagent\models\</code>，或传绝对路径；演示用 <code>-p backend=mock</code></td>
+</tr>
+<tr>
+<td><code>缺少依赖 ultralytics</code></td>
+<td>装到了别的 Python</td>
+<td>用 <code>.venv\Scripts\python.exe -m ...</code> 执行，别用系统 <code>python</code></td>
+</tr>
+<tr>
+<td><code>provider 无可用密钥</code></td>
+<td>密钥没配</td>
+<td>控制台「设置 → 模型与 API」填 API Key，或设 <code>api_key_env</code> 对应的环境变量</td>
+</tr>
+<tr>
+<td>测试连接返回 <code>auth</code></td>
+<td>key 无效/过期/与网关不匹配</td>
+<td>到网关后台确认 key；注意 key 与 base_url 必须同一家</td>
+</tr>
+<tr>
+<td>测试连接返回 <code>404</code></td>
+<td>base_url 少了 <code>/v1</code> 或多写路径</td>
+<td>OpenAI 兼容网关一般以 <code>/v1</code> 结尾</td>
+</tr>
+<tr>
+<td>VLM 报 <code>400 image</code></td>
+<td>选的模型不支持图片</td>
+<td>换支持视觉的模型（如本机 <code>example-c1</code> / <code>qwen2.5vl</code>）</td>
+</tr>
+<tr>
+<td><code>图片目录不存在</code> / 判定失败</td>
+<td>路径写错或没权限</td>
+<td>点输入框旁的「浏览」选目录，确认盘符存在</td>
+</tr>
+<tr>
+<td>控制台打不开</td>
+<td>端口被占用</td>
+<td><code>va serve --port 8771</code>；或先关掉旧进程</td>
+</tr>
+<tr>
+<td>页面样式错乱</td>
+<td>浏览器缓存了旧 CSS</td>
+<td><code>Ctrl+F5</code> 强刷</td>
+</tr>
+<tr>
+<td>训练特别慢</td>
+<td>CPU 推理/训练</td>
+<td>用 GPU 机器；或先 <code>backend=mock</code> 验证流程</td>
+</tr>
+<tr>
+<td>运行卡住</td>
+<td>大模型超时/网络慢</td>
+<td>看「运行监控」事件流定位到具体步骤；调大 <code>timeout_s</code> 或减小批量/并发</td>
+</tr>
+<tr>
+<td>断点续跑没生效</td>
+<td>输入指纹变了</td>
+<td>检查是否改了 <code>-i</code>/<code>-p</code>；只有完全一致才会标记 <code>cached</code></td>
+</tr>
+<tr>
+<td>产物显示「文件缺失」</td>
+<td>目录被手动删了</td>
+<td>重新运行；或确认 <code>runs\&lt;id&gt;</code> 还在</td>
+</tr>
+</tbody>
+</table>
+<p><strong>看日志的三个入口</strong>：控制台事件流 → <code>runs\&lt;id&gt;\events.jsonl</code>（结构化）→ <code>runs\&lt;id&gt;\run.log</code>（人类可读）。</p>
+<hr />
+<h2 id="11-扩展开发">11. 扩展开发<a class="hlink" href="#11-扩展开发" aria-label="锚点">#</a></h2>
+<h3 id="111-加一个-skill">11.1 加一个 Skill<a class="hlink" href="#111-加一个-skill" aria-label="锚点">#</a></h3>
+<ol>
+<li>在 <code>src\visionagent\skills\&lt;命名空间&gt;\</code> 新建文件；</li>
+<li>继承 <code>Skill</code>，声明 <code>id</code> / <code>name</code> / <code>Inputs</code> / <code>Outputs</code> / <code>Params</code>，实现 <code>run(ctx, inputs, params)</code>；</li>
+<li>在包 <code>__init__.py</code> 导出 <code>SKILLS</code>；</li>
+<li>重启控制台，新 Skill 自动出现在「技能目录」，也能被工作流和 Agent 使用。</li>
+</ol>
+<pre><code class="language-python">from pydantic import BaseModel
+from visionagent.kernel.contracts import PortSpec, SkillResult
+from visionagent.kernel.skill import Skill
+
+
+class CropParams(BaseModel):
+    size: int = 512
+
+
+class CropSkill(Skill):
+    id = &quot;viz.crop&quot;
+    name = &quot;居中裁剪&quot;
+    category = &quot;viz&quot;
+    Inputs = {&quot;images&quot;: PortSpec(type=&quot;image_set&quot;, required=True)}
+    Outputs = {&quot;images&quot;: PortSpec(type=&quot;image_dir&quot;)}
+    Params = CropParams
+
+    def run(self, ctx, inputs, params: CropParams) -&gt; SkillResult:
+        ...
+        return SkillResult(outputs={&quot;images&quot;: art})
+
+
+SKILLS = [CropSkill]
+</code></pre>
+<p>细节与硬性约束见仓库 <code>docs/skill-spec.md</code>。</p>
+<h3 id="112-加一个工作流">11.2 加一个工作流<a class="hlink" href="#112-加一个工作流" aria-label="锚点">#</a></h3>
+<p>在 <code>config\workflows\</code> 放一个 YAML，<code>va workflows validate</code> 通过即可在控制台看到。语法见仓库 <code>docs/workflow-spec.md</code>。</p>
+<h3 id="113-改界面">11.3 改界面<a class="hlink" href="#113-改界面" aria-label="锚点">#</a></h3>
+<p>样式与主题规范见仓库 <code>docs/ui-design.md</code>：所有颜色/圆角/阴影都用 token，改主题只改 token 层；新增组件要覆盖明暗两套，并用 <code>tools\ui_probe.py</code> 回归（<code>--overflow</code> 查溢出、<code>--click</code> 验交互、<code>--shot</code> 出图）。</p>
+<hr />
+<h2 id="12-术语表">12. 术语表<a class="hlink" href="#12-术语表" aria-label="锚点">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>术语</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>端口（Port）</strong></td>
+<td>Skill 的输入/输出声明，带类型（<code>image_set</code>、<code>label_set</code>、<code>model</code>、<code>json</code>…）</td>
+</tr>
+<tr>
+<td><strong>表达式</strong></td>
+<td>工作流里的 <code>${...}</code>，可引用 <code>inputs</code> / <code>params</code> / <code>steps.&lt;id&gt;.outputs.&lt;port&gt;</code> / <code>env</code>，支持比较、算术、三元</td>
+</tr>
+<tr>
+<td><strong>foreach</strong></td>
+<td>对列表逐项调用同一 Skill，可设并发，结果聚合成列表或字典</td>
+</tr>
+<tr>
+<td><strong>input_hash</strong></td>
+<td>步骤的输入指纹，用于断点续跑与&quot;复用上次结果&quot;</td>
+</tr>
+<tr>
+<td><strong>cached</strong></td>
+<td>该步骤本次没有真正执行，复用了同 run 上次的成功结果</td>
+</tr>
+<tr>
+<td><strong>mock 后端</strong></td>
+<td>不加载真实模型、按确定性规则造结果的模式，用于无权重环境跑通流程与做测试</td>
+</tr>
+<tr>
+<td><strong>mock provider</strong></td>
+<td>不联网的大模型替身，返回可解析的固定结构，用于测试与演示</td>
+</tr>
+<tr>
+<td><strong>Artifact</strong></td>
+<td>登记的产物：相对路径 + 类型 + 大小 + sha256</td>
+</tr>
+<tr>
+<td><strong>伪标签</strong></td>
+<td>模型自动生成、尚未人工确认的标注，需复核后才能进训练集</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="不走工作流逐个技能单步执行">不走工作流：逐个技能单步执行<a class="hlink" href="#不走工作流逐个技能单步执行" aria-label="锚点">#</a></h3>
+<p>有些任务不值得编排成工作流（一次性试参数、临时补一步、看看某个能力的效果），
+这时可以直接在<strong>技能目录</strong>里逐个执行技能，把上一个技能的产物喂给下一个：</p>
+<ol>
+<li>打开 技能目录，按类别或关键词找到技能，点开卡片；</li>
+<li>填「执行输入」（目录、标签集等），参数按 JSON Schema 自动渲染；</li>
+<li>点 <strong>单步执行</strong>，会生成一条运行记录（与工作流运行同样的事件流、产物与日志）；</li>
+<li>「最近执行」里可以看到这个技能的历史执行，点 <strong>用这次参数再执行</strong> 直接复跑，
+或点 <strong>查看</strong> 进入运行详情，把产物路径复制给下一个技能的输入；</li>
+<li>攒成固定步骤后，再用工作流的 YAML 把这几步连起来，就能重复跑了。</li>
+</ol>
+<blockquote>
+<p>单步执行同样归属当前项目，运行记录可在「运行监控」里按 <code>单步执行</code> 分组找到。</p>
+</blockquote>
+<h2 id="附常用命令速查">附：常用命令速查<a class="hlink" href="#附常用命令速查" aria-label="锚点">#</a></h2>
+<pre><code class="language-powershell">va doctor                                         # 自检
+va skills list                                    # 能力清单
+va skills show autolabel.yolo                     # 某个能力怎么用
+va workflows list                                 # 流程清单
+va providers list                                 # 模型配置与密钥状态
+va providers test example                         # 测连通性
+va run quick-prelabel -i images=&lt;图片目录&gt; -p backend=mock
+va run audit-labels -i images=&lt;图片目录&gt; -i labels=&lt;标签目录&gt;
+va run train-from-labels -i dataset=&lt;数据集目录&gt; -p epochs=2 -p backend=mock
+va plan &quot;&lt;一句话需求&gt;&quot; --save plan.yaml
+va runs list                                      # 历史运行
+va serve --port 8770                              # 打开控制台（http://127.0.0.1:8770/manual 看本手册）
+</code></pre>
+<hr />
+<h2 id="附文档维护">附：文档维护<a class="hlink" href="#附文档维护" aria-label="锚点">#</a></h2>
+<p>本文档源文件是 <code>docs/manual.md</code>，控制台里的手册页由脚本生成：</p>
+<pre><code class="language-powershell">python tools/build_manual.py           # 改完 manual.md 后重新生成
+python tools/build_manual.py --check   # 校验手册页是否与源文件一致（CI/自检用）
+</code></pre>
+<p><em>文档随代码更新。发现说明与实现不一致时，以 <code>va skills show &lt;id&gt;</code>、<code>va workflows show &lt;名称&gt;</code> 的输出为准，并欢迎提 issue 修正本文。</em></p>
+
+    <div class="foot">本页由 <code>tools/build_manual.py</code> 从 <code>docs/manual.md</code> 生成 · 生成时间 2026-12-11 10:08</div>
+  </article>
+</div>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    function apply(mode) {
+      root.setAttribute('data-theme', mode);
+      root.style.colorScheme = mode;
+      var tm = document.querySelector('meta[name="theme-color"]');
+      if (tm) tm.setAttribute('content', mode === 'light' ? '#f5f6fa' : '#070a11');
+    }
+    function current() { return root.getAttribute('data-theme') === 'light' ? 'light' : 'dark'; }
+    document.getElementById('theme-btn').addEventListener('click', function () {
+      var next = current() === 'light' ? 'dark' : 'light';
+      apply(next);
+      try { localStorage.setItem('va-theme', next); } catch (e) {}
+    });
+
+    // 代码块复制
+    document.querySelectorAll('pre').forEach(function (pre) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'copy';
+      btn.textContent = '复制';
+      btn.addEventListener('click', function () {
+        var code = pre.querySelector('code');
+        var text = code ? code.innerText : pre.innerText;
+        var done = function () {
+          btn.textContent = '已复制';
+          btn.classList.add('done');
+          setTimeout(function () { btn.textContent = '复制'; btn.classList.remove('done'); }, 1400);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, done);
+        } else {
+          var ta = document.createElement('textarea');
+          ta.value = text; document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); } catch (e) {}
+          document.body.removeChild(ta); done();
+        }
+      });
+      pre.appendChild(btn);
+    });
+
+    // 当前章节高亮
+    var links = Array.prototype.slice.call(document.querySelectorAll('.toc a'));
+    var targets = links.map(function (a) { return document.getElementById(decodeURIComponent(a.hash.slice(1))); });
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (!en.isIntersecting) return;
+          links.forEach(function (a) {
+            var on = a.hash.slice(1) === en.target.id;
+            a.style.background = on ? 'var(--accent-soft)' : '';
+            a.style.color = on ? 'var(--text)' : '';
+          });
+        });
+      }, { rootMargin: '-76px 0px -70% 0px' });
+      targets.forEach(function (t) { if (t) io.observe(t); });
+    }
+  })();
+</script>
+</body>
+</html>

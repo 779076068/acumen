@@ -1,0 +1,66 @@
+# 由 VisionAgent 生成/保存；可直接 `va run <name>` 或在工作流页打开
+apiVersion: visionagent/v1
+kind: Workflow
+name: convert-model-to-onnx
+title: 模型转换为 ONNX
+version: 0.1.0
+description: 用 convert.model 把 YOLO 权重模型转换为 ONNX 格式并保存结果
+tags: []
+group: ''
+inputs:
+  model:
+    type: model
+    required: true
+    description: 待转换的模型（如 mask-demo-pt）
+    multiple: false
+  imgsz:
+    type: number
+    required: false
+    description: 导出输入尺寸
+    default: 640
+    multiple: false
+  opset:
+    type: number
+    required: false
+    description: ONNX opset 版本
+    default: 12
+    multiple: false
+  half:
+    type: bool
+    required: false
+    description: 是否使用 FP16
+    default: false
+    multiple: false
+params: {}
+execution:
+  mode: sequential
+  fail_fast: true
+steps:
+- id: convert
+  skill: convert.model
+  name: ''
+  with:
+    model: ${inputs.model}
+  params:
+    to: onnx
+    imgsz: ${inputs.imgsz}
+    opset: ${inputs.opset}
+    half: ${inputs.half}
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: save
+  skill: model.save
+  name: 存入项目模型
+  with:
+    model: ${steps.convert.outputs.model}
+  params:
+    name: ''
+  needs: [convert]
+  continue_on_error: false
+  notes: 转换完直接进项目模型库，不然产物只在这次运行里
+outputs:
+  model: ${steps.convert.outputs.model}
+  info: ${steps.convert.outputs.info}
+  saved: ${steps.save.outputs.saved}
+meta: {}

@@ -1,0 +1,74 @@
+# 由 VisionAgent 生成/保存；可直接 `va run <name>` 或在工作流页打开
+apiVersion: visionagent/v1
+kind: Workflow
+name: template-plan
+title: 模板规划（无 LLM 降级）
+group: 入门验证
+version: 0.1.0
+description: 按关键词模板生成的线性工作流：dataset.scan → autolabel.vlm → label.validate → viz.report
+tags:
+- agent
+- template
+inputs:
+  images:
+    type: image_dir
+    required: true
+    description: 原始图片目录
+    multiple: false
+  labels:
+    type: label_set
+    required: false
+    description: 已有标签目录（可选）
+    multiple: false
+params:
+  backend: auto
+execution:
+  mode: sequential
+  fail_fast: true
+steps:
+- id: scan
+  skill: dataset.scan
+  name: ''
+  with:
+    source: ${inputs.images}
+  params: {}
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: vlm
+  skill: autolabel.vlm
+  name: ''
+  with:
+    images: ${steps.scan.outputs.images}
+    reference_labels: ${inputs.labels}
+  params: {}
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: validate
+  skill: label.validate
+  name: ''
+  with:
+    labels: ${steps.vlm.outputs.labels}
+    images: ${steps.scan.outputs.images}
+  params: {}
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: report
+  skill: viz.report
+  name: ''
+  with:
+    images: ${steps.scan.outputs.images}
+    labels: ${steps.vlm.outputs.labels}
+    preview: ${steps.vlm.outputs.preview}
+    issues: ${steps.validate.outputs.issues}
+  params: {}
+  needs: []
+  continue_on_error: false
+  notes: ''
+outputs:
+  html: ${steps.report.outputs.html}
+  summary: ${steps.report.outputs.summary}
+  labels: ${steps.vlm.outputs.labels}
+meta: {}

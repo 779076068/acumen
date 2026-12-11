@@ -1,0 +1,121 @@
+﻿/* ==========================================================================
+   Acumen Precision Studio — Restrained Monochrome Surface Polish
+   Zero multi-hue glow pollution: pure neutral specular edges + unified #C8102E
+   ========================================================================== */
+
+:root,
+:root[data-theme="dark"] {
+  --fx-edge: rgba(255, 255, 255, .045);
+  --fx-edge-strong: rgba(255, 255, 255, .085);
+  --fx-dot: rgba(255, 255, 255, .055);
+}
+
+:root[data-theme="light"] {
+  --fx-edge: rgba(255, 255, 255, .95);
+  --fx-edge-strong: rgba(255, 255, 255, 1);
+  --fx-dot: rgba(17, 17, 22, .055);
+}
+
+/* Subtle architectural calibration dot-grid on canvas periphery only */
+main {
+  z-index: 0;
+  background-image: radial-gradient(circle at 1px 1px, var(--fx-dot) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+main::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 40%, transparent 45%, color-mix(in srgb, var(--bg-2) 75%, transparent) 100%);
+}
+
+/* Tactile 1px top specular edge on panels & cards */
+.panel, .launch-card, .skill-card, .asset-card, .provider-card, .modal, .settings {
+  box-shadow: var(--shadow-xs), inset 0 1px 0 var(--fx-edge);
+}
+
+/* Unified Monochrome Capability Density Strip */
+.cap-strip {
+  display: flex; gap: 2px; height: 8px; margin-bottom: 14px;
+  border-radius: 99px; overflow: hidden; background: var(--panel-3);
+}
+.cap-strip i {
+  display: block; height: 100%; min-width: 3px;
+  background: color-mix(in srgb, var(--accent-solid) var(--seg-alpha, 55%), var(--panel-3));
+  transition: filter .18s;
+}
+.cap-strip i:hover { filter: brightness(1.2); }
+.cap-item { position: relative; overflow: hidden; }
+.cap-item::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-solid) calc(var(--cap-heat, 0) * .45%), transparent), transparent 72%);
+  opacity: .7;
+}
+.cap-item > * { position: relative; }
+
+/* Table Duration Bar: Unified Subtle Monochrome + Crimson Accent on Hover */
+.recent-row:hover, .table tbody tr.recent-row:hover {
+  background: var(--panel-2);
+  box-shadow: inset 2px 0 0 var(--accent-solid);
+}
+.recent-row .row-arrow { transition: transform .18s var(--ease-out), color .18s; }
+.recent-row:hover .row-arrow { transform: translateX(2px); color: var(--text); }
+.dur-cell {
+  position: relative; display: inline-flex; align-items: center; justify-content: flex-end;
+  min-width: 74px; padding: 2px 7px; border-radius: 5px;
+  background: var(--panel-2); overflow: hidden;
+}
+.dur-cell i {
+  position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit;
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+}
+.dur-cell b { position: relative; font-weight: 500; color: var(--text-2); }
+.recent-row:hover .dur-cell i { background: color-mix(in srgb, var(--accent-solid) 26%, transparent); }
+
+/* Run Results Waterfall */
+.step-waterfall { display: flex; gap: 2px; height: 26px; margin: 2px 0 16px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+.step-waterfall i { position: relative; display: block; height: 100%; min-width: 4px; border-radius: 4px; background: color-mix(in srgb, var(--ok) 65%, var(--panel-3)); transition: filter .15s; }
+.step-waterfall i.is-fail { background: color-mix(in srgb, var(--err) 70%, var(--panel-3)); }
+.step-waterfall i.is-run { background: color-mix(in srgb, var(--live-blue) 70%, var(--panel-3)); }
+.step-waterfall i.is-cache { background: var(--muted-2); }
+.step-waterfall i.is-skip { background: var(--panel-3); }
+.step-waterfall i:hover { filter: brightness(1.18); }
+.waterfall-legend { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: -8px 0 16px; color: var(--muted-2); font-size: calc(11px * var(--fs)); }
+.waterfall-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.waterfall-legend i { width: 8px; height: 8px; border-radius: 2px; background: color-mix(in srgb, var(--ok) 65%, var(--panel-3)); }
+.waterfall-legend i.is-fail { background: color-mix(in srgb, var(--err) 70%, var(--panel-3)); }
+.waterfall-legend i.is-cache { background: var(--muted-2); }
+.waterfall-legend i.is-skip { background: var(--panel-3); }
+.step-result { position: relative; }
+.step-result::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 2.5px; border-radius: 2px; background: color-mix(in srgb, var(--ok) 65%, transparent); }
+.step-result:has(.dot.fail)::before { background: color-mix(in srgb, var(--err) 75%, transparent); }
+.step-result:has(.dot.warn)::before { background: color-mix(in srgb, var(--warn) 75%, transparent); }
+.step-result:has(.dot.cache)::before { background: var(--muted-2); }
+
+/* Launcher Architecture Pillars */
+.launcher-foot { display: flex; flex-direction: column; gap: 10px; }
+.launcher-foot > div {
+  display: flex; align-items: flex-start; gap: 12px; padding: 14px 15px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--panel); box-shadow: inset 0 1px 0 var(--fx-edge);
+}
+.launcher-foot .lf-icon {
+  display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 32px;
+  border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text-2);
+}
+.launcher-foot .lf-icon .icon { width: 15px; height: 15px; }
+.launcher-foot b { display: block; font-size: calc(13.5px * var(--fs)); }
+.launcher-foot span { display: block; margin-top: 2px; color: var(--muted); font-size: calc(12px * var(--fs)); line-height: 1.55; }
+.launcher-sign {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--hairline);
+  color: var(--muted-2); font-size: calc(11px * var(--fs)); font-family: var(--mono); letter-spacing: .08em;
+}
+
+/* AI Assistant Header Indicator */
+.chat-head > b { display: inline-flex; align-items: center; gap: 8px; }
+.chat-head > b::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--ok);
+}
+
+/* Darkroom Annotator Stage Shadow */
+.ann-stage { box-shadow: inset 0 0 36px rgba(0, 0, 0, .32); }

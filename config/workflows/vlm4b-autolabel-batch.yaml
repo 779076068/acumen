@@ -1,0 +1,114 @@
+# 由 VisionAgent 生成/保存；可直接 `va run <name>` 或在工作流页打开
+apiVersion: visionagent/v1
+kind: Workflow
+name: vlm4b-autolabel-batch
+title: 用 vlm-4b 批量自动标注
+version: 0.1.0
+description: 对指定图片目录批量调用 Ultralytics VLM（vlm-4b）做零样本自动标注，随后做标签体检、叠框预览并汇总 HTML 报告。注意：数据集
+  nope-123 未在环境中的已注册数据集里出现，因此这里以图片目录作为数据来源输入，需传入真实存在的图片目录后再执行。
+tags:
+- autolabel
+- vlm
+- batch
+group: ''
+inputs:
+  images:
+    type: image_dir
+    required: true
+    description: 待标注图片目录（原需求中的 nope-123 数据集不存在，请改为真实图片目录）
+    multiple: false
+  classes:
+    type: json
+    required: false
+    description: 目标类别名列表，留空则由 VLM 自行判定
+    default: []
+    multiple: false
+  model:
+    type: text
+    required: false
+    description: VLM 模型标识（2B/4B）
+    default: vlm-4b
+    multiple: false
+params:
+  recursive: true
+  dedupe: true
+  max_preview: 200
+execution:
+  mode: sequential
+  fail_fast: true
+steps:
+- id: scan
+  skill: dataset.scan
+  name: ''
+  with:
+    source: ${inputs.images}
+  params:
+    recursive: ${params.recursive}
+    dedupe: ${params.dedupe}
+  needs: []
+  retry:
+    max_attempts: 2
+    delay_s: 2.0
+    backoff: 2.0
+    jitter: 0.0
+  continue_on_error: false
+  notes: ''
+- id: autolabel
+  skill: autolabel.ultralytics
+  name: ''
+  with:
+    images: ${steps.scan.outputs.images}
+    class_names: ${inputs.classes}
+  params:
+    model: ${inputs.model}
+  needs: []
+  retry:
+    max_attempts: 2
+    delay_s: 5.0
+    backoff: 2.0
+    jitter: 0.0
+  timeout_s: 7200
+  continue_on_error: false
+  notes: ''
+- id: validate
+  skill: label.validate
+  name: ''
+  with:
+    labels: ${steps.autolabel.outputs.labels}
+    images: ${steps.scan.outputs.images}
+  params:
+    strict: false
+    auto_fix: true
+  needs: []
+  continue_on_error: true
+  notes: ''
+- id: preview
+  skill: viz.overlay
+  name: ''
+  with:
+    images: ${steps.scan.outputs.images}
+    labels: ${steps.autolabel.outputs.labels}
+  params:
+    max_images: ${params.max_preview}
+  needs: []
+  continue_on_error: true
+  notes: ''
+- id: report
+  skill: viz.report
+  name: ''
+  with:
+    images: ${steps.scan.outputs.images}
+    labels: ${steps.autolabel.outputs.labels}
+    preview: ${steps.preview.outputs.images}
+    stats: ${steps.validate.outputs.summary}
+  params:
+    title: vlm-4b 批量自动标注报告
+  needs: []
+  continue_on_error: true
+  notes: ''
+outputs:
+  labels: ${steps.autolabel.outputs.labels}
+  preview_images: ${steps.preview.outputs.images}
+  issues: ${steps.validate.outputs.issues}
+  report: ${steps.report.outputs.html}
+meta: {}

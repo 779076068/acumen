@@ -1,0 +1,91 @@
+# 由 VisionAgent 生成/保存；可直接 `va run <name>` 或在工作流页打开
+apiVersion: visionagent/v1
+kind: Workflow
+name: wf-train-eval-save-v2
+title: 训练管线（助手生成）
+version: 0.1.0
+description: 划分 → 训练 → 评估 → 导出 → 存档；具体参数在运行时给，文件本身不变。
+tags: []
+group: 训练交付
+inputs:
+  dataset:
+    type: dataset
+    required: true
+    description: ''
+    multiple: false
+  base_model:
+    type: model
+    required: false
+    description: ''
+    multiple: false
+  gt:
+    type: label_set
+    required: false
+    description: 评估用真值；不传就跳过评估
+    multiple: false
+  images:
+    type: image_set
+    required: false
+    description: ''
+    multiple: false
+params:
+  val_ratio: 0.2
+  epochs: 10
+  imgsz: 640
+  batch: 8
+  export_format: onnx
+  export_dynamic: true
+  min_map50: 0
+  on_low_map: warn
+  save_name: ''
+  vlm_model: vlm-4b
+  autolabel_name: ''
+execution:
+  mode: sequential
+  fail_fast: true
+steps:
+- id: train
+  skill: train.yolo
+  name: YOLO 训练
+  with:
+    dataset: ${inputs.dataset}
+    base_model: ${inputs.base_model}
+  params:
+    epochs: ${params.epochs}
+    imgsz: ${params.imgsz}
+    batch: ${params.batch}
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: evaluate
+  skill: eval.detect
+  name: 检测评估
+  with:
+    gt: ${inputs.gt}
+    images: ${inputs.images}
+    model: ${steps.train.outputs.model}
+  params:
+    iou_threshold: 0.5
+    min_map50: ${params.min_map50}
+    on_low_map: ${params.on_low_map}
+  needs:
+  - train
+  when: ${inputs.gt is not none}
+  continue_on_error: false
+  notes: ''
+- id: save
+  skill: model.save
+  name: 存入项目模型
+  with:
+    model: ${steps.train.outputs.model}
+  params:
+    name: ${params.save_name}
+  needs:
+  - train
+  continue_on_error: false
+  notes: ''
+outputs:
+  model: ${steps.train.outputs.model}
+  metrics: ${steps.evaluate.outputs.metrics if inputs.gt is not none else null}
+  saved: ${steps.save.outputs.summary}
+meta: {}

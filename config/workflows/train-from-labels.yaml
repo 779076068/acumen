@@ -1,0 +1,86 @@
+apiVersion: visionagent/v1
+kind: Workflow
+name: train-from-labels
+title: 标注数据 → 训练 → 导出 → 评估
+group: 训练交付
+version: 0.1.0
+description: >-
+  从 YOLO 数据集（data.yaml + images/labels）出发，用 train.yolo 训练、export.onnx 导出、
+  eval.detect 评估。默认 backend=mock，完全离线、秒级跑通，用于演示与 CI；
+  真实训练时把 backend 改成 ultralytics，并确保 base_model 是本地已有权重。
+tags: [train, export, eval, yolo]
+meta:
+  owner: skills/train
+  note: 只用本仓库已注册的 train.yolo / export.onnx / eval.detect 组流水
+
+inputs:
+  dataset:
+    type: dataset
+    required: true
+    description: YOLO 数据集目录（含 data.yaml，images/ 与 labels/ 平行）
+  images:
+    type: image_set
+    required: false
+    description: 评估用图片集合（目录/列表/清单；model 模式下用于推理）
+  gt:
+    type: label_set
+    required: false
+    description: 评估用 GT 标签目录；不提供则跳过评估步骤
+
+params:
+  epochs: 50
+  imgsz: 640
+  batch: 8
+  names_prefix: train
+  backend: mock        # mock=离线演示；ultralytics=真实训练/导出/推理
+  export_format: onnx  # onnx | torchscript | openvino
+  onnx_opset: 12
+  # 质量门禁：min_map50 大于 0 时，mAP50 低于它就会报警
+  #   on_low_map: warn=只提示、后续步骤照常；fail=评估这一步直接失败，拦住导出交付
+  min_map50: 0
+  on_low_map: warn
+
+steps:
+  - id: train
+    skill: train.yolo
+    name: YOLO 训练
+    with:
+      dataset: "${inputs.dataset}"
+    params:
+      epochs: "${params.epochs}"
+      imgsz: "${params.imgsz}"
+      batch: "${params.batch}"
+      name: "${params.names_prefix}"
+      backend: "${params.backend}"
+
+  - id: export
+    skill: export.onnx
+    name: 导出模型
+    needs: [train]
+    with:
+      model: "${steps.train.outputs.model}"
+    params:
+      format: "${params.export_format}"
+      imgsz: "${params.imgsz}"
+      opset: "${params.onnx_opset}"
+      backend: "${params.backend}"
+
+  - id: evaluate
+    skill: eval.detect
+    name: 检测评估
+    needs: [train, export]
+    when: "${inputs.gt is not none}"
+    with:
+      gt: "${inputs.gt}"
+      images: "${inputs.images}"
+      model: "${steps.export.outputs.model}"
+    params:
+      iou_threshold: 0.5
+      min_map50: "${params.min_map50}"
+      on_low_map: "${params.on_low_map}"
+      backend: "${params.backend}"
+
+outputs:
+  model: "${steps.train.outputs.model}"
+  exported: "${steps.export.outputs.model}"
+  metrics: "${steps.evaluate.outputs.metrics if inputs.gt is not none else null}"

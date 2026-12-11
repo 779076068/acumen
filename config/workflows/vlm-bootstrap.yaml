@@ -1,0 +1,108 @@
+apiVersion: visionagent/v1
+kind: Workflow
+name: vlm-bootstrap
+title: VLM 冷启动打伪标签（含校验与总览）
+group: 自动标注
+version: 0.2.0
+description: |
+  无预训练模型的冷启动路径：用多模态大模型（VLM）给图片批量打伪标签，
+  一次产出 YOLO 标签、叠框预览、统计/成本汇总、逐图失败清单与原始响应；
+  随后做标签体检、九宫格总览与 HTML 报告。
+  默认走平台默认 provider（离线环境即 mock），接真实模型见 params.provider_name / params.model。
+tags: [autolabel, vlm, bootstrap, pseudo-label, viz]
+
+inputs:
+  images:
+    type: image_set
+    required: true
+    description: 待标注图片：目录 / 单图 / 路径列表 / 其他步骤输出的图片清单
+  classes:
+    type: json
+    required: false
+    default: null
+    description: '类别名列表（如 ["cat", "dog"]）或 {0: cat, 1: dog} 字典；留空则从 reference_labels 推断'
+  reference_labels:
+    type: label_set
+    required: false
+    default: null
+    description: 已有标签集，用于推断类别表
+
+params:
+  provider_name: default
+  model: null
+  prompt_language: zh
+  conf_threshold: 0.4
+  max_images: 0
+  concurrency: 2
+  max_retries: 2
+  save_preview: true
+  preview_limit: 50
+  allow_new_classes: false
+  allow_mock_fallback: true      # 无 key 时降级 mock，保证离线可跑通（summary 会标记 mock: true）
+  cache: true
+  skip_viz: false
+  report_title: VLM 伪标签报告
+
+steps:
+  - id: vlm
+    skill: autolabel.vlm
+    name: VLM 批量打伪标签
+    with:
+      images: "${inputs.images}"
+      classes: "${inputs.classes}"
+      reference_labels: "${inputs.reference_labels}"
+    params:
+      provider_name: "${params.provider_name}"
+      model: "${params.model}"
+      prompt_language: "${params.prompt_language}"
+      conf_threshold: "${params.conf_threshold}"
+      max_images: "${params.max_images}"
+      concurrency: "${params.concurrency}"
+      max_retries: "${params.max_retries}"
+      save_preview: "${params.save_preview}"
+      preview_limit: "${params.preview_limit}"
+      allow_new_classes: "${params.allow_new_classes}"
+      allow_mock_fallback: "${params.allow_mock_fallback}"
+      cache: "${params.cache}"
+    timeout_s: 3600
+
+  - id: check
+    skill: label.validate
+    name: 伪标签体检
+    with:
+      labels: "${steps.vlm.outputs.labels}"
+
+  - id: sheet
+    skill: viz.contact_sheet
+    name: 九宫格总览
+    when: "${params.skip_viz == false}"
+    with:
+      images: "${inputs.images}"
+      labels: "${steps.vlm.outputs.labels}"
+    params:
+      cols: 4
+      cell: 320
+      limit: 48
+      title: VLM 伪标签总览
+
+  - id: report
+    skill: viz.report
+    name: HTML 报告
+    when: "${params.skip_viz == false}"
+    with:
+      images: "${inputs.images}"
+      labels: "${steps.vlm.outputs.labels}"
+      preview: "${steps.vlm.outputs.preview}"
+      issues: "${steps.check.outputs.issues}"
+    params:
+      title: "${params.report_title}"
+      max_gallery: 24
+
+outputs:
+  labels: "${steps.vlm.outputs.labels}"
+  preview: "${steps.vlm.outputs.preview}"
+  summary: "${steps.vlm.outputs.summary}"
+  failures: "${steps.vlm.outputs.failures}"
+  labels_json: "${steps.vlm.outputs.labels_json}"
+  sheet: "${steps.sheet.outputs.sheet}"
+  report: "${steps.report.outputs.html}"

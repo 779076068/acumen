@@ -1,0 +1,84 @@
+# 由 VisionAgent 生成/保存；可直接 `va run <name>` 或在工作流页打开
+apiVersion: visionagent/v1
+kind: Workflow
+name: autolabel-dataset
+title: 自动标注并另存数据集
+group: 自动标注
+version: 0.1.0
+description: 用指定 YOLO 权重批量标注数据集，校验标签，打包为新数据集版本，并生成可离线打开的 HTML 报告。
+tags: []
+inputs:
+  images:
+    type: image_dir
+    required: true
+    description: ''
+    multiple: false
+  model:
+    type: model
+    required: true
+    description: ''
+    default: yolo11n.pt
+    multiple: false
+params:
+  conf: 0.25
+  imgsz: 640
+  backend: auto
+  save_as: autolabel-dataset
+  report_title: 自动标注报告
+execution:
+  mode: sequential
+  fail_fast: true
+steps:
+- id: detect
+  skill: autolabel.yolo
+  name: 批量标注
+  with:
+    images: ${inputs.images}
+    model: ${inputs.model}
+  params:
+    conf: ${params.conf}
+    imgsz: ${params.imgsz}
+    backend: ${params.backend}
+    save_preview: true
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: check
+  skill: label.validate
+  name: 标签校验
+  with:
+    labels: ${steps.detect.outputs.labels}
+  params: {}
+  needs: []
+  continue_on_error: true
+  notes: ''
+- id: pack
+  skill: dataset.ingest
+  name: 另存数据集
+  with:
+    images: ${inputs.images}
+    labels: ${steps.detect.outputs.labels}
+  params:
+    name: ${params.save_as}
+    link_mode: hardlink
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: report
+  skill: viz.report
+  name: 生成报告
+  with:
+    images: ${inputs.images}
+    labels: ${steps.detect.outputs.labels}
+    preview: ${steps.detect.outputs.preview}
+  params:
+    title: ${params.report_title}
+    max_gallery: 12
+  needs: []
+  continue_on_error: false
+  notes: ''
+outputs:
+  labels: ${steps.detect.outputs.labels}
+  dataset: ${steps.pack.outputs.dataset}
+  report: ${steps.report.outputs.html}
+meta: {}

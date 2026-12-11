@@ -1,0 +1,172 @@
+# 由 VisionAgent 生成/保存；可直接 `va run <name>` 或在工作流页打开
+apiVersion: visionagent/v1
+kind: Workflow
+name: vlm-pseudo-label-train-eval-export
+title: VLM伪标签 → 划分 → YOLO训练 → 验证评估 → ONNX导出
+group: 训练交付
+version: 0.1.0
+description: 使用VLM对数据集图片批量打伪标签，按2:8划分验证集与训练集，训练yolo26s，在验证集评估mAP，最后导出ONNX。
+tags:
+- autolabel
+- yolo
+- train
+- eval
+- export
+inputs:
+  images:
+    type: image_dir
+    required: true
+    description: 原始图片目录
+    multiple: false
+  classes:
+    type: json
+    required: true
+    description: 类别表，类名列表或 id 到 name 的映射，用于约束 VLM 输出类别
+    multiple: false
+  base_model:
+    type: model
+    required: true
+    description: 用于训练的基座模型，例如 yolo26s 权重
+    multiple: false
+  val_ratio:
+    type: number
+    required: false
+    description: 验证集比例，2:8 即 0.2
+    default: 0.2
+    multiple: false
+  provider_name:
+    type: text
+    required: false
+    description: VLM 提供方名称
+    default: default
+    multiple: false
+  epochs:
+    type: number
+    required: false
+    description: ''
+    default: 50
+    multiple: false
+  imgsz:
+    type: number
+    required: false
+    description: ''
+    default: 640
+    multiple: false
+  batch:
+    type: number
+    required: false
+    description: ''
+    default: 8
+    multiple: false
+  device:
+    type: text
+    required: false
+    description: ''
+    default: auto
+    multiple: false
+params: {}
+execution:
+  mode: sequential
+  fail_fast: true
+steps:
+- id: scan
+  skill: dataset.scan
+  name: ''
+  with:
+    source: ${inputs.images}
+  params: {}
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: autolabel
+  skill: autolabel.vlm
+  name: ''
+  with:
+    images: ${steps.scan.outputs.images}
+    classes: ${inputs.classes}
+  params:
+    provider_name: ${params.provider_name}
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: validate_labels
+  skill: label.validate
+  name: ''
+  with:
+    labels: ${steps.autolabel.outputs.labels}
+    images: ${steps.scan.outputs.images}
+  params:
+    strict: false
+    auto_fix: true
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: ingest
+  skill: dataset.ingest
+  name: ''
+  with:
+    images: ${steps.scan.outputs.images}
+    labels: ${steps.autolabel.outputs.labels}
+  params:
+    name: vlm-pseudo-dataset
+    copy: true
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: split
+  skill: dataset.split
+  name: ''
+  with:
+    dataset: ${steps.ingest.outputs.dataset}
+  params:
+    val_ratio: ${inputs.val_ratio}
+    test_ratio: 0.0
+    seed: 42
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: train
+  skill: train.yolo
+  name: ''
+  with:
+    dataset: ${steps.split.outputs.dataset}
+    base_model: ${inputs.base_model}
+  params:
+    epochs: ${inputs.epochs}
+    imgsz: ${inputs.imgsz}
+    batch: ${inputs.batch}
+    device: ${inputs.device}
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: eval
+  skill: eval.detect
+  name: ''
+  with:
+    gt: ${steps.autolabel.outputs.labels}
+    images: ${steps.scan.outputs.images}
+    model: ${steps.train.outputs.model}
+  params: {}
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: export
+  skill: export.onnx
+  name: ''
+  with:
+    model: ${steps.train.outputs.model}
+  params:
+    format: onnx
+    imgsz: ${inputs.imgsz}
+  needs: []
+  continue_on_error: false
+  notes: ''
+outputs:
+  dataset: ${steps.split.outputs.dataset}
+  labels: ${steps.autolabel.outputs.labels}
+  model: ${steps.train.outputs.model}
+  metrics: ${steps.eval.outputs.metrics}
+  per_class: ${steps.eval.outputs.per_class}
+  onnx_model: ${steps.export.outputs.model}
+  export_summary: ${steps.export.outputs.summary}
+meta: {}

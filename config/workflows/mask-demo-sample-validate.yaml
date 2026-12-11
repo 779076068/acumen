@@ -1,0 +1,131 @@
+# 由 VisionAgent 生成/保存；可直接 `va run <name>` 或在工作流页打开
+apiVersion: visionagent/v1
+kind: Workflow
+name: mask-demo-sample-validate
+title: mask 数据集抽样 40 张生成 mask-demo 并校验统计
+version: 0.1.0
+description: 从已有数据集 mask 中抽取 40 张图片（连同标签）另存为新数据集 mask-demo，并对标签做体检与类别统计，输出统计表、分布图与
+  HTML 报告。
+tags:
+- dataset
+- sample
+- validate
+- statistics
+group: ''
+inputs:
+  images:
+    type: image_dir
+    required: true
+    description: 已有数据集 mask 的图片目录
+    multiple: false
+  labels:
+    type: label_set
+    required: true
+    description: 已有数据集 mask 的标签集（YOLO/COCO/LabelMe 等，自动探测）
+    multiple: false
+  sample_size:
+    type: number
+    required: false
+    description: 抽样图片数量
+    default: 40
+    multiple: false
+  dataset_name:
+    type: text
+    required: false
+    description: 新数据集名称
+    default: mask-demo
+    multiple: false
+  strict:
+    type: bool
+    required: false
+    description: 标签体检是否严格失败
+    default: false
+    multiple: false
+params:
+  max_images_in_report: 24
+execution:
+  mode: sequential
+  fail_fast: true
+steps:
+- id: sample
+  skill: dataset.scan
+  name: ''
+  with:
+    source: ${inputs.images}
+  params:
+    recursive: true
+    dedupe: true
+    limit: ${inputs.sample_size}
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: build
+  skill: dataset.ingest
+  name: ''
+  with:
+    images: ${steps.sample.outputs.images}
+    labels: ${inputs.labels}
+  params:
+    name: ${inputs.dataset_name}
+    copy: true
+    link_mode: copy
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: validate
+  skill: label.validate
+  name: ''
+  with:
+    labels: ${inputs.labels}
+    images: ${steps.sample.outputs.images}
+  params:
+    max_boxes_per_image: 300
+    strict: ${inputs.strict}
+    auto_fix: false
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: statistics
+  skill: label.statistics
+  name: ''
+  with:
+    labels: ${inputs.labels}
+  params: {}
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: chart
+  skill: viz.histogram
+  name: ''
+  with:
+    labels: ${inputs.labels}
+  params:
+    top_k: 15
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: report
+  skill: viz.report
+  name: ''
+  with:
+    images: ${steps.sample.outputs.images}
+    labels: ${inputs.labels}
+    stats: ${steps.statistics.outputs.stats}
+  params:
+    title: ${inputs.dataset_name} 标签校验与统计
+    max_gallery: ${params.max_images_in_report}
+  needs: []
+  continue_on_error: false
+  notes: ''
+outputs:
+  dataset: ${steps.build.outputs.dataset}
+  ingest_summary: ${steps.build.outputs.summary}
+  issues: ${steps.validate.outputs.issues}
+  validation_summary: ${steps.validate.outputs.summary}
+  valid: ${steps.validate.outputs.valid}
+  stats: ${steps.statistics.outputs.stats}
+  class_table: ${steps.statistics.outputs.table}
+  class_csv: ${steps.statistics.outputs.class_csv}
+  chart: ${steps.chart.outputs.chart}
+  report: ${steps.report.outputs.html}
+meta: {}

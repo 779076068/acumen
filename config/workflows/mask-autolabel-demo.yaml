@@ -1,0 +1,141 @@
+# 由 VisionAgent 生成/保存；可直接 `va run <name>` 或在工作流页打开
+apiVersion: visionagent/v1
+kind: Workflow
+name: mask-autolabel-demo
+title: Mask 数据集随机抽样 VLM 自动标注与报告
+version: 0.1.0
+description: 从 mask 图片目录随机抽取 20 张图片，使用 vlm-4b 自动标注，校验标签后另存为数据集 mask-demo，并生成 HTML
+  报告。
+tags:
+- autolabel
+- vlm
+- dataset
+- report
+group: ''
+inputs:
+  images:
+    type: image_dir
+    required: true
+    description: mask 数据集图片目录
+    multiple: false
+  classes:
+    type: json
+    required: false
+    description: 可选类别名列表（JSON 数组）；为空时由模型自行发现类别
+    default: []
+    multiple: false
+  model:
+    type: text
+    required: false
+    description: VLM 模型标识
+    default: vlm-4b
+    multiple: false
+  sample_size:
+    type: number
+    required: false
+    description: 随机抽样图片数量
+    default: 20
+    multiple: false
+  dataset_name:
+    type: text
+    required: false
+    description: 另存的数据集名称
+    default: mask-demo
+    multiple: false
+params:
+  scan_recursive: true
+  scan_dedupe: true
+  report_title: Mask 数据集自动标注报告
+execution:
+  mode: sequential
+  fail_fast: true
+steps:
+- id: sample
+  skill: dataset.scan
+  name: ''
+  with:
+    source: ${inputs.images}
+  params:
+    recursive: ${params.scan_recursive}
+    dedupe: ${params.scan_dedupe}
+    limit: ${inputs.sample_size}
+    shuffle: true
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: autolabel
+  skill: autolabel.ultralytics
+  name: ''
+  with:
+    images: ${steps.sample.outputs.images}
+    class_names: ${inputs.classes}
+  params:
+    model: ${inputs.model}
+  needs: []
+  retry:
+    max_attempts: 2
+    delay_s: 5.0
+    backoff: 2.0
+    jitter: 0.0
+  timeout_s: 3600
+  continue_on_error: false
+  notes: ''
+- id: validate
+  skill: label.validate
+  name: ''
+  with:
+    labels: ${steps.autolabel.outputs.labels}
+    images: ${steps.sample.outputs.images}
+  params:
+    strict: false
+    auto_fix: true
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: stats
+  skill: label.statistics
+  name: ''
+  with:
+    labels: ${steps.autolabel.outputs.labels}
+  params: {}
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: ingest
+  skill: dataset.ingest
+  name: ''
+  with:
+    images: ${steps.sample.outputs.images}
+    labels: ${steps.autolabel.outputs.labels}
+  params:
+    name: ${inputs.dataset_name}
+    copy: true
+    link_mode: copy
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: report
+  skill: viz.report
+  name: ''
+  with:
+    images: ${steps.sample.outputs.images}
+    labels: ${steps.autolabel.outputs.labels}
+    preview: ${steps.autolabel.outputs.preview}
+    stats: ${steps.stats.outputs.stats}
+  params:
+    title: ${params.report_title}
+    max_gallery: 24
+    embed_images: true
+  needs: []
+  continue_on_error: false
+  notes: ''
+outputs:
+  dataset: ${steps.ingest.outputs.dataset}
+  labels: ${steps.autolabel.outputs.labels}
+  preview: ${steps.autolabel.outputs.preview}
+  validation_issues: ${steps.validate.outputs.issues}
+  validation_summary: ${steps.validate.outputs.summary}
+  label_stats: ${steps.stats.outputs.stats}
+  report: ${steps.report.outputs.html}
+  report_summary: ${steps.report.outputs.summary}
+meta: {}

@@ -1,0 +1,75 @@
+apiVersion: visionagent/v1
+kind: Workflow
+name: dataset-audit
+title: 数据集入库 → 划分 → 标签体检
+group: 数据质检
+version: 0.1.0
+description: >
+  扫描素材目录 → 建立数据集版本 → 划分 train/val → 标签合法性校验 → 数据集体检。
+  适合"新到一批素材，先固化版本、再体检"的日常流程；校验步骤失败不影响体检结论。
+tags: [dataset, label, audit]
+
+inputs:
+  images:
+    type: image_dir
+    required: true
+    description: 原始图片目录（可含子目录，导入时扁平化）
+  labels:
+    type: label_set
+    required: true
+    description: 已有标签（YOLO 目录 / COCO json / LabelMe 目录 / CSV）
+
+params:
+  name: dataset
+  val_ratio: 0.2
+  test_ratio: 0.0
+  seed: 42
+  strategy: random
+
+steps:
+  - id: scan
+    skill: dataset.scan
+    with:
+      source: "${inputs.images}"
+    params: {dedupe: true, compute_hash: true}
+
+  - id: ingest
+    skill: dataset.ingest
+    with:
+      images: "${steps.scan.outputs.images}"   # image_set：直接吃 scan 去重后的子集
+      labels: "${inputs.labels}"
+    params:
+      name: "${params.name}"
+      link_mode: copy
+      include_empty: true
+
+  - id: split
+    skill: dataset.split
+    with:
+      dataset: "${steps.ingest.outputs.dataset}"
+    params:
+      val_ratio: "${params.val_ratio}"
+      test_ratio: "${params.test_ratio}"
+      seed: "${params.seed}"
+      strategy: "${params.strategy}"
+
+  - id: check
+    skill: label.validate
+    with:
+      labels: "${inputs.labels}"
+      images: "${inputs.images}"
+    params: {strict: false}
+    continue_on_error: true
+
+  - id: stats
+    skill: dataset.stats
+    with:
+      dataset: "${steps.split.outputs.dataset}"
+    params: {top_k: 20}
+
+outputs:
+  dataset: "${steps.split.outputs.dataset}"
+  split: "${steps.split.outputs.split}"
+  issues: "${steps.check.outputs.issues}"
+  valid: "${steps.check.outputs.valid}"
+  stats: "${steps.stats.outputs.stats}"

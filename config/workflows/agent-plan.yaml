@@ -1,0 +1,75 @@
+apiVersion: visionagent/v1
+kind: Workflow
+name: agent-plan
+title: 自然语言 → 工作流草案（Agent 入口）
+group: 入门验证
+version: 0.2.0
+description: >-
+  把一句自然语言需求交给 agent.plan 生成可校验的工作流 YAML（无 LLM 时降级为模板规划）。
+  默认**不落盘**：草案只留在本次运行里，需要收藏时再显式安装（install=true，或在聊天/运行详情里点保存），
+  避免生成物污染工作流列表；若同时提供已有标签，则顺带用 agent.review 做一次标注体检。
+tags: [agent, plan, review, install]
+
+inputs:
+  text:
+    type: text
+    required: true
+    description: 需求描述，例如"用已有 YOLO 模型给图片打预标注，然后出校验报告"
+  labels:
+    type: label_set
+    required: false
+    description: 已有标签目录（提供则顺带体检）
+  images:
+    type: image_dir
+    required: false
+    description: 图片目录（体检时用于比对空图/漏标注，并为 VLM 抽样提供图片）
+
+params:
+  provider_name: null
+  max_attempts: 3
+  review: true
+  conf_low: 0.35
+  sample_vlm: 0
+  install: false             # 默认不写入 config/workflows/；需要收藏时设 true
+  install_name: null         # 指定文件名；留空用工作流内 name
+  install_conflict: rename    # rename | overwrite | error
+
+steps:
+  - id: plan
+    skill: agent.plan
+    with:
+      text: "${inputs.text}"
+    params:
+      provider_name: "${params.provider_name}"
+      max_attempts: "${params.max_attempts}"
+    timeout_s: 300
+
+  - id: install
+    skill: workflow.install
+    name: 安装到工作流目录
+    when: "${params.install == true}"
+    with:
+      workflow: "${steps.plan.outputs.workflow}"
+    params:
+      name: "${params.install_name}"
+      on_conflict: "${params.install_conflict}"
+
+  - id: review
+    skill: agent.review
+    when: "${params.review == true and inputs.labels != null}"
+    with:
+      labels: "${inputs.labels}"
+      images: "${inputs.images}"
+    params:
+      conf_low: "${params.conf_low}"
+      sample_vlm: "${params.sample_vlm}"
+    continue_on_error: true
+
+outputs:
+  # install / review 都是可选步骤（when=false 时 skipped，没有 outputs），
+  # 放进 workflow.outputs 会让输出解析失败，所以只导出 plan 的结果；
+  # 安装路径见「运行监控」里 install 步骤的 message 与产物。
+  plan_file: "${steps.plan.outputs.workflow}"
+  spec: "${steps.plan.outputs.spec}"
+  plan_issues: "${steps.plan.outputs.issues}"
+  used_fallback: "${steps.plan.outputs.used_fallback}"

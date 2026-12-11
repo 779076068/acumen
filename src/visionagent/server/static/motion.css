@@ -1,0 +1,858 @@
+/* ==========================================================================
+   Acumen · 动效与光影层 (motion layer)
+   ---------------------------------------------------------------------------
+   叠加在 style.css / views.css / polish.css 之上。只做「增强」：
+   不改结构、不改类名、不占布局高度 —— 所有装饰一律 absolute + pointer-events:none。
+
+   设计方向：精密光学检测台。
+   · 光有方向 —— 主光自右上斜射，所有受光边在顶、高光在右上角。
+   · 动有物理 —— spring 缓动、错峰编排、减速收尾，绝不用 linear（循环除外）。
+   · 克制 —— 单一品牌红 + 中性灰阶，环境动效低频低幅，只在表达状态时才动。
+   · 颜色全部走 token（color-mix 派生），明暗双主题自动跟随。
+
+   降级：data-motion="off" 与 prefers-reduced-motion 会把一切归零（见文件末尾）。
+   ========================================================================== */
+
+/* --------------------------------------------------------------- 0. 派生令牌 */
+:root {
+  /* 缓动曲线：out 用于进入，in-out 用于位移，spring 用于有质量感的回弹 */
+  --fx-out: cubic-bezier(.16, 1, .3, 1);
+  --fx-inout: cubic-bezier(.65, 0, .35, 1);
+  --fx-spring: cubic-bezier(.34, 1.32, .64, 1);
+  --fx-snap: cubic-bezier(.2, 0, 0, 1);
+
+  --fx-t1: 140ms;
+  --fx-t2: 220ms;
+  --fx-t3: 380ms;
+  --fx-t4: 620ms;
+}
+
+:root,
+:root[data-theme="dark"] {
+  /* 受光边：卡片顶部那条 1px 高光，是「有厚度」的关键 */
+  --fx-edge: rgba(255, 255, 255, .06);
+  --fx-edge-hi: rgba(255, 255, 255, .13);
+  /* 表面顶部渐亮 */
+  --fx-surface: linear-gradient(180deg, rgba(255, 255, 255, .035) 0%, rgba(255, 255, 255, 0) 46%);
+  /* 主光 / 补光 */
+  --fx-key: color-mix(in srgb, var(--accent-solid) 15%, transparent);
+  --fx-fill: color-mix(in srgb, var(--info) 7%, transparent);
+  /* 光标跟随高光 */
+  --fx-spot: color-mix(in srgb, var(--accent-solid) 20%, transparent);
+  --fx-spot-edge: color-mix(in srgb, var(--accent-3) 26%, transparent);
+  /* hover 光晕 */
+  --fx-aura: 0 0 0 1px color-mix(in srgb, var(--accent-line) 62%, transparent),
+             0 14px 38px -14px color-mix(in srgb, var(--accent-solid) 46%, transparent);
+  /* 校准点阵 */
+  --fx-dot: color-mix(in srgb, var(--border-strong) 40%, transparent);
+  /* 扫描线 */
+  --fx-scan: color-mix(in srgb, var(--accent-3) 22%, transparent);
+}
+
+:root[data-theme="light"] {
+  --fx-edge: rgba(255, 255, 255, 1);
+  --fx-edge-hi: rgba(255, 255, 255, 1);
+  --fx-surface: linear-gradient(180deg, rgba(255, 255, 255, .95) 0%, rgba(255, 255, 255, 0) 50%);
+  --fx-key: color-mix(in srgb, var(--accent-solid) 8%, transparent);
+  --fx-fill: color-mix(in srgb, var(--info) 4%, transparent);
+  --fx-spot: color-mix(in srgb, var(--accent-solid) 10%, transparent);
+  --fx-spot-edge: color-mix(in srgb, var(--accent-solid) 16%, transparent);
+  --fx-aura: 0 0 0 1px color-mix(in srgb, var(--accent-line) 85%, transparent),
+             0 16px 34px -16px color-mix(in srgb, var(--accent-solid) 30%, transparent);
+  --fx-dot: color-mix(in srgb, var(--border-strong) 30%, transparent);
+  --fx-scan: color-mix(in srgb, var(--accent-solid) 12%, transparent);
+}
+
+/* ================================================================ 1. 画布：给平面一个空间 */
+main { z-index: 0; }
+main::before {
+  /* 主光自右上斜射 + 左下冷色补光。两束光都极淡，只负责把「平」变成「有空间」。 */
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(1300px 620px at 97% -10%, var(--fx-key), transparent 64%),
+    radial-gradient(980px 600px at -6% 108%, var(--fx-fill), transparent 68%);
+}
+/* 光会缓慢呼吸：像实验室里恒定的环境光，而不是死图 */
+@keyframes fxBreath {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .62; }
+}
+main::before { animation: fxBreath 14s var(--fx-inout) infinite; }
+
+/* 启动器 / 登录是全幅页面，主光再收一档，避免抢内容 */
+body.is-launcher main::before,
+body.is-login main::before { opacity: .7; }
+
+/* ================================================================ 2. 表面：平面 → 有厚度的板 */
+.panel,
+.stat,
+.launch-card,
+.skill-card,
+.asset-card,
+.provider-card,
+.modal,
+.settings,
+.result-metric,
+.chat-card {
+  background-image: var(--fx-surface);
+  box-shadow: var(--shadow-xs), inset 0 1px 0 var(--fx-edge);
+}
+
+/* 可点击卡片统一的 hover 语言：抬起 + 光晕 + 顶边转亮 */
+.stat,
+.launch-card,
+.skill-card,
+.asset-card,
+.provider-card,
+.result-metric,
+.chat-card,
+.quick-item,
+.cap-item {
+  transition:
+    transform var(--fx-t2) var(--fx-out),
+    border-color var(--fx-t2) var(--fx-out),
+    box-shadow var(--fx-t2) var(--fx-out),
+    background-color var(--fx-t2) var(--fx-out);
+}
+.stat:hover,
+.skill-card:hover,
+.asset-card:hover,
+.provider-card:hover,
+.result-metric:hover,
+.quick-item:hover {
+  border-color: var(--accent-line);
+  box-shadow: var(--fx-aura), inset 0 1px 0 var(--fx-edge-hi);
+  transform: translateY(-2px);
+}
+.launch-card:hover {
+  border-color: var(--accent-line);
+  box-shadow: var(--fx-aura), inset 0 1px 0 var(--fx-edge-hi);
+  transform: translateY(-3px);
+}
+/* 按下时回弹：让「点到了」有物理反馈 */
+.launch-card:active,
+.skill-card:active,
+.asset-card:active,
+.quick-item:active,
+.stat:active { transform: translateY(0) scale(.992); transition-duration: var(--fx-t1); }
+
+/* ================================================================ 3. 光标跟随：光在哪，注意力在哪
+   由 motion.js 写入 --mx / --my（相对元素自身）。未写入时默认落在右上，
+   与主光方向一致，所以即便 JS 没跑也不会突兀。 */
+.fx-spot { position: relative; }
+.fx-spot::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+  pointer-events: none; opacity: 0;
+  background:
+    radial-gradient(340px circle at var(--mx, 82%) var(--my, 8%), var(--fx-spot), transparent 68%);
+  transition: opacity var(--fx-t3) var(--fx-out);
+}
+.fx-spot:hover::after { opacity: 1; }
+/* 边缘再描一道跟着光走的细边，卡片轮廓会被「照亮」 */
+.fx-spot::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+  pointer-events: none; opacity: 0; padding: 1px;
+  background: radial-gradient(220px circle at var(--mx, 82%) var(--my, 8%), var(--fx-spot-edge), transparent 72%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+          mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask-composite: exclude;
+  transition: opacity var(--fx-t3) var(--fx-out);
+}
+.fx-spot:hover::before { opacity: 1; }
+/* 注意：.stat / .cap-item / .step-result 的 ::before 已被占用（光斑 / 热度 / 状态脊），
+   所以 motion.js 不会给它们加 .fx-spot —— 它们走各自专属的 hover 反馈。 */
+
+/* ================================================================ 4. 侧栏：光从选中项发出 */
+#sidebar {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--accent-soft) 30%, transparent) 0%, transparent 18%),
+    var(--bg);
+}
+.nav-btn {
+  transition:
+    background var(--fx-t1) var(--fx-out),
+    color var(--fx-t1),
+    border-color var(--fx-t1),
+    transform var(--fx-t2) var(--fx-out);
+}
+.nav-btn svg { transition: transform var(--fx-t2) var(--fx-spring), color var(--fx-t1); }
+.nav-btn:hover { transform: translateX(2px); }
+.nav-btn:hover svg { transform: scale(1.1); }
+.nav-btn.active {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--accent-soft) 100%, transparent),
+    color-mix(in srgb, var(--accent-soft) 28%, transparent));
+  box-shadow: inset 0 1px 0 var(--fx-edge);
+}
+.nav-btn.active::before {
+  width: 3px; top: 7px; bottom: 7px;
+  background: linear-gradient(180deg, var(--accent-3), var(--accent-2));
+  box-shadow: 0 0 14px 1px color-mix(in srgb, var(--accent-2) 72%, transparent);
+}
+.nav-btn.active svg {
+  color: var(--accent);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent-2) 55%, transparent));
+}
+/* 项目切换器与 AI 入口：hover 时给一道从左往右的微光 */
+.project-chip, .assistant-trigger { position: relative; overflow: hidden; }
+.project-chip::after, .assistant-trigger::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent-solid) 14%, transparent), transparent);
+  transform: translateX(-100%);
+  transition: transform var(--fx-t4) var(--fx-out);
+}
+.project-chip:hover::after, .assistant-trigger:hover::after { transform: translateX(100%); }
+
+/* ================================================================ 5. 顶栏：玻璃 + 一条流动的光带 */
+header { position: relative; }
+header::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--accent-2) 62%, transparent) 24%,
+    color-mix(in srgb, var(--accent-3) 70%, transparent) 50%,
+    color-mix(in srgb, var(--accent-2) 62%, transparent) 76%,
+    transparent 100%);
+  background-size: 200% 100%;
+  animation: fxRail 9s var(--fx-inout) infinite;
+  opacity: .78;
+}
+@keyframes fxRail { 0%, 100% { background-position: 0% 0; } 50% { background-position: 100% 0; } }
+
+/* ================================================================ 6. 按钮：金属光泽与按压 */
+.btn {
+  transition:
+    background var(--fx-t1), border-color var(--fx-t1), color var(--fx-t1),
+    transform var(--fx-t1) var(--fx-out), box-shadow var(--fx-t2) var(--fx-out);
+}
+.btn.primary {
+  background-image: linear-gradient(180deg, color-mix(in srgb, #fff 18%, transparent), transparent 56%);
+  box-shadow: var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, .24);
+}
+.btn.primary:hover {
+  box-shadow: 0 6px 22px -6px color-mix(in srgb, var(--accent-solid) 55%, transparent),
+              inset 0 1px 0 rgba(255, 255, 255, .32);
+  transform: translateY(-1px);
+}
+.btn.primary:active { transform: translateY(0) scale(.985); }
+.btn.ghost:hover { box-shadow: inset 0 1px 0 var(--fx-edge); }
+.btn:focus-visible { outline-color: var(--accent-line); }
+
+/* ================================================================ 7. 进场编排：内容是一段段亮起来的
+   不用 nth-child 硬编码数量 —— motion.js 会给同组元素写入 --i，
+   没写入时全部同时入场（也不会坏）。 */
+@keyframes fxRise {
+  from { opacity: 0; transform: translateY(12px) scale(.994); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fxFade { from { opacity: 0; } to { opacity: 1; } }
+
+.view.active .hero,
+.view.active .hero-visual { animation: fxRise var(--fx-t4) var(--fx-out) both; }
+.view.active .hero-visual { animation-delay: 70ms; }
+.view.active .stat-grid > *,
+.view.active .run-stats > *,
+.view.active .result-metrics > *,
+.view.active .skill-grid > *,
+.view.active .provider-grid > *,
+.view.active .launch-grid > *,
+.view.active .cap-grid > *,
+.view.active .overview-side > *,
+.view.active .bento-row-ops > *,
+.view.active .bento-row-bottom > * {
+  animation: fxRise var(--fx-t4) var(--fx-out) both;
+  animation-delay: calc(90ms + var(--i, 0) * 46ms);
+}
+/* 面板内的行/条目：更轻、更快，只做淡入 + 极小位移 */
+.view.active .recent-table tbody tr,
+.view.active .wf-list > *,
+.view.active .run-list > *,
+.view.active .quick-list > *,
+.view.active .steps > *,
+.view.active .step-results > *,
+.view.active .dir-list > *,
+.view.active .file-list > *,
+.view.active .gallery > * {
+  animation: fxRise 320ms var(--fx-out) both;
+  animation-delay: calc(120ms + var(--i, 0) * 28ms);
+}
+.empty { animation: fxRise 420ms var(--fx-out) both; }
+
+/* ================================================================ 8. 概览 Hero：整站的封面 */
+.hero {
+  border-color: color-mix(in srgb, var(--border) 72%, var(--accent-line));
+  box-shadow: var(--shadow-soft), inset 0 1px 0 var(--fx-edge);
+}
+.hero::after {
+  /* 左下角压一层暗角，把标题区的对比度稳住 */
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(72% 120% at 0% 100%, color-mix(in srgb, var(--bg) 58%, transparent), transparent 62%);
+}
+.hero-visual {
+  background:
+    radial-gradient(118% 92% at 0% 0%, color-mix(in srgb, var(--accent-solid) 11%, transparent), transparent 62%),
+    color-mix(in srgb, var(--panel) 90%, transparent);
+  box-shadow: inset 0 1px 0 var(--fx-edge);
+}
+/* 扫描线：一条缓慢横扫的细光，暗示「在检测」 */
+.hero-visual::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(100deg, transparent 40%, var(--fx-scan) 50%, transparent 60%);
+  transform: translateX(-100%);
+  animation: fxScan 7.5s var(--fx-inout) infinite;
+}
+@keyframes fxScan {
+  0%, 10% { transform: translateX(-100%); opacity: 0; }
+  18% { opacity: 1; }
+  64% { transform: translateX(100%); opacity: 1; }
+  72%, 100% { transform: translateX(100%); opacity: 0; }
+}
+
+/* --- HUD：一台待机中的光学准星仪 --- */
+.hero-hud { color: var(--text-2); }
+/* 校准网格：极缓慢平移一个周期后无缝回到原点 */
+.hud-grid { animation: fxGrid 26s linear infinite; }
+@keyframes fxGrid { to { transform: translate(76px, 0); } }
+/* 刻度外环：缓慢自转 */
+.hud-ring-out { animation: fxSpin 48s linear infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes fxSpin { to { transform: rotate(360deg); } }
+/* 内环：呼吸 —— 品牌红只出现在这一圈和中心点上，是整个 HUD 唯一的焦点 */
+.hud-ring-in { animation: fxRing 3.4s var(--fx-inout) infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes fxRing {
+  0%, 100% { stroke-opacity: 1; transform: scale(1); }
+  50% { stroke-opacity: .55; transform: scale(1.07); }
+}
+/* 中心点：比内环慢半拍，像在锁相 */
+.hud-core { animation: fxCore 3.4s var(--fx-inout) infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes fxCore {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(.72); opacity: .6; }
+}
+/* 取景角标：极轻的呼吸，暗示「在取景」 */
+.hud-frame { animation: fxBreath 5.6s var(--fx-inout) infinite; }
+/* 扫描线：自上而下扫过，拖尾留在上方；到头后淡出重来 */
+.hud-scan { animation: fxScanY 5.4s var(--fx-inout) infinite; }
+@keyframes fxScanY {
+  0% { transform: translateY(20px); opacity: 0; }
+  8% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { transform: translateY(126px); opacity: 0; }
+}
+
+/* --- Pipeline：数据在走 --- */
+.pipeline-node {
+  position: relative;
+  transition: transform var(--fx-t3) var(--fx-out), border-color var(--fx-t3), background-color var(--fx-t3);
+  box-shadow: inset 0 1px 0 var(--fx-edge);
+}
+.pipeline-node > span {
+  position: relative;
+  transition: background-color var(--fx-t3), color var(--fx-t3), transform var(--fx-t3) var(--fx-spring);
+}
+.pipeline-node:hover { transform: translateY(-3px); border-color: var(--accent-line); }
+.pipeline-node:hover > span { transform: scale(1.12); }
+.pipeline-node.featured {
+  box-shadow: 0 12px 30px -16px color-mix(in srgb, var(--accent-solid) 85%, transparent),
+              inset 0 1px 0 rgba(255, 255, 255, .14);
+}
+/* 呼吸环：每隔几秒扩散一次 —— DAG 引擎在心跳 */
+.pipeline-node.featured > span::after {
+  content: ""; position: absolute; inset: -4px; border-radius: inherit;
+  border: 1px solid var(--accent-2); opacity: 0;
+  animation: fxPing 3.4s var(--fx-out) infinite;
+}
+@keyframes fxPing {
+  0% { transform: scale(.9); opacity: .8; }
+  72%, 100% { transform: scale(1.6); opacity: 0; }
+}
+/* 连线：虚线往右流动 */
+.pipeline-link { overflow: visible; }
+.pipeline-link i {
+  height: 1px; background: none;
+  background-image: linear-gradient(90deg, var(--accent-line) 0 4px, transparent 4px 8px);
+  background-size: 8px 1px;
+  animation: fxFlow 1.05s linear infinite;
+}
+@keyframes fxFlow { to { background-position: 8px 0; } }
+/* 连线上的光点：从左走到右 */
+.pipeline-link::after {
+  content: ""; position: absolute; left: 0; top: 50%; width: 4px; height: 4px; margin-top: -2px;
+  border-radius: 50%; background: var(--accent-2);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent-2) 70%, transparent);
+  animation: fxTravel 2.4s var(--fx-out) infinite;
+}
+.pipeline-link:nth-of-type(4)::after { animation-delay: 1.2s; }
+@keyframes fxTravel {
+  0% { left: 0; opacity: 0; }
+  18% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { left: 100%; opacity: 0; }
+}
+.visual-live i, .live-label i {
+  box-shadow: 0 0 9px var(--ok);
+  animation: pulse 2.4s ease-in-out infinite;
+}
+
+/* ================================================================ 9. 统计卡：数字是主角 */
+.stat { overflow: hidden; }
+.stat::before {
+  /* 右上角一片语义光斑，颜色跟随卡片状态 */
+  content: ""; position: absolute; top: -48px; right: -48px; width: 124px; height: 124px;
+  border-radius: 50%; pointer-events: none; opacity: .5;
+  background: radial-gradient(circle, color-mix(in srgb, var(--muted-2) 18%, transparent), transparent 68%);
+  transition: opacity var(--fx-t3) var(--fx-out), transform var(--fx-t4) var(--fx-out);
+}
+.stat.accent::before { background: radial-gradient(circle, color-mix(in srgb, var(--accent-2) 32%, transparent), transparent 68%); }
+.stat.danger::before { background: radial-gradient(circle, color-mix(in srgb, var(--err) 30%, transparent), transparent 68%); }
+.stat:hover::before { opacity: 1; transform: scale(1.2); }
+/* 底部进度光带：hover 时从左往右点亮 */
+.stat::after {
+  content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%;
+  background: linear-gradient(90deg, var(--accent-2), color-mix(in srgb, var(--accent-3) 60%, transparent));
+  transform: scaleX(0); transform-origin: left; opacity: .9;
+  transition: transform var(--fx-t4) var(--fx-out);
+}
+.stat:hover::after { transform: scaleX(1); }
+.stat-value { letter-spacing: -.02em; }
+.stat-icon { transition: transform var(--fx-t3) var(--fx-spring), color var(--fx-t2); }
+.stat:hover .stat-icon { transform: scale(1.1) rotate(-4deg); color: var(--accent); }
+
+/* ================================================================ 9b. 概览：同行面板等高，空状态撑满
+   carbon 版把 bento 行设成 align-items:start，短的那列下方会留一整块空白。
+   改成 stretch + 面板内部 flex 拉伸后：无论有没有数据，三块面板的底边始终对齐。 */
+.bento-row-ops,
+.bento-row-bottom { align-items: stretch; }
+
+.bento-row-ops > .panel,
+.bento-row-bottom > .panel,
+.overview-side > .panel {
+  display: flex; flex-direction: column;
+}
+/* 右侧两个面板平分整列高度，谁也不比谁短 */
+.overview-side > .panel { flex: 1 1 auto; }
+/* 面板主体（表格 / 空状态 / 画廊）吃掉剩余高度，内容自然垂直居中 */
+.bento-row-ops > .panel > .empty,
+.bento-row-ops > .panel > .table-scroll,
+.bento-row-bottom > .panel > .empty,
+.bento-row-bottom > .panel > .gallery,
+.overview-side > .panel > .quick-list,
+.overview-side > .panel > .provider-summary {
+  flex: 1 1 auto;
+}
+.bento-row-ops > .panel > .empty,
+.bento-row-bottom > .panel > .empty { min-height: 0; }
+/* 表格在面板里垂直居中偏上，长表仍从顶部开始 */
+.bento-row-ops > .panel > .table-scroll { display: flex; flex-direction: column; }
+.overview-side > .panel > .quick-list { justify-content: center; }
+/* 画廊空态：撑满并居中，不要缩在左上角 */
+.bento-row-bottom > .panel > .gallery { display: flex; flex-direction: column; justify-content: center; }
+.bento-row-bottom > .panel > .gallery > .empty { flex: 1 1 auto; }
+
+/* ================================================================ 10. 表格：行是被光扫过的 */
+.table tbody tr { transition: background-color var(--fx-t1), box-shadow var(--fx-t1); }
+.recent-row:hover,
+.table tbody tr.recent-row:hover {
+  background: color-mix(in srgb, var(--accent-soft) 58%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent-2);
+}
+.recent-row .row-arrow { transition: transform var(--fx-t2) var(--fx-out), color var(--fx-t2); }
+.recent-row:hover .row-arrow { transform: translateX(4px); color: var(--accent); }
+.run-type-icon { transition: transform var(--fx-t3) var(--fx-spring), color var(--fx-t2); }
+.recent-row:hover .run-type-icon { transform: scale(1.1); color: var(--accent); }
+
+/* 耗时占比条：进场时从左生长，hover 时转成品牌色 */
+.dur-cell i {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--accent-solid) 30%, transparent),
+    color-mix(in srgb, var(--accent-2) 48%, transparent));
+  transform-origin: left;
+  animation: fxGrow 720ms var(--fx-out) both;
+  transition: background var(--fx-t2);
+}
+@keyframes fxGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.recent-row:hover .dur-cell i {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--accent-solid) 58%, transparent),
+    color-mix(in srgb, var(--accent-2) 86%, transparent));
+}
+
+/* ================================================================ 11. 能力地图 */
+.cap-strip { position: relative; }
+.cap-strip i {
+  transform-origin: left;
+  animation: fxGrow 640ms var(--fx-out) both;
+  animation-delay: calc(140ms + var(--i, 0) * 55ms);
+  transition: filter var(--fx-t1);
+}
+.cap-strip i:hover { filter: brightness(1.25); }
+.cap-item::before { transition: opacity var(--fx-t3); }
+.cap-item:hover::before { opacity: 1; }
+.cap-item:hover { transform: translateY(-2px); border-color: var(--accent-line); }
+.cap-bar i { background-image: linear-gradient(90deg, var(--accent-solid), var(--accent-3)); }
+.cap-count { font-size: calc(16px * var(--fs)); transition: color var(--fx-t2); }
+.cap-item:hover .cap-count { color: var(--accent); }
+
+/* ================================================================ 12. 工作流：DAG 是一张在流动的图 */
+.wf-dag-edge {
+  stroke-dasharray: 5 4;
+  animation: fxFlowDash 1.2s linear infinite;
+}
+@keyframes fxFlowDash { to { stroke-dashoffset: -18; } }
+.wf-dag-node { transition: transform var(--fx-t2) var(--fx-out); transform-box: fill-box; transform-origin: center; }
+.wf-dag-node:hover { transform: translateY(-2px); }
+.wf-dag-box { transition: stroke var(--fx-t2), fill var(--fx-t2), filter var(--fx-t2); }
+.wf-dag-node:hover .wf-dag-box {
+  stroke: var(--accent-solid);
+  filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--accent-solid) 34%, transparent));
+}
+/* 端口：数据进出的地方，给一个轻微脉冲（每个节点只有 2 个，不会铺满画面）。
+   注意 .wf-dag-dot 是 pattern 里的背景点阵 —— 绝不能给它加动画，
+   否则整张画布的点会周期性变色，变成一片红。 */
+.wf-dag-port { animation: fxPort 2.6s var(--fx-inout) infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes fxPort {
+  0%, 100% { stroke: var(--border-strong); }
+  50% { stroke: var(--accent-solid); }
+}
+
+/* 工作流列表项 */
+.wf-item { transition: transform var(--fx-t2) var(--fx-out), border-color var(--fx-t2), background-color var(--fx-t2); }
+.wf-item:hover { transform: translateX(2px); }
+.wf-item.active { box-shadow: inset 2px 0 0 var(--accent-solid), inset 0 1px 0 var(--fx-edge); }
+.wf-item.active .wf-item-top b { color: var(--accent); }
+.wf-group-chip { transition: transform var(--fx-t1) var(--fx-out), border-color var(--fx-t1), background-color var(--fx-t1); }
+.wf-group-chip:hover { transform: translateY(-1px); }
+.wf-emblem { transition: transform var(--fx-t3) var(--fx-spring); }
+.wf-head:hover .wf-emblem { transform: scale(1.06) rotate(-3deg); }
+.wf-dag-wrap { box-shadow: inset 0 1px 0 var(--fx-edge); }
+
+/* ================================================================ 13. 运行监控：时间在走 */
+.step { transition: background-color var(--fx-t2); }
+.step > .dot { transition: transform var(--fx-t3) var(--fx-spring), box-shadow var(--fx-t2); }
+.step:hover > .dot { transform: scale(1.18); }
+.step.is-active > .dot,
+.step:has(.dot.s-running) > .dot {
+  box-shadow: 0 0 0 4px var(--live-blue-soft), 0 0 12px color-mix(in srgb, var(--live-blue) 60%, transparent);
+}
+.dot.s-running { animation: pulse 1.6s ease-in-out infinite; }
+.dot.s-succeeded, .dot.s-ok { box-shadow: 0 0 0 3px var(--ok-soft), 0 0 9px color-mix(in srgb, var(--ok) 45%, transparent); }
+.dot.s-failed, .dot.s-blocked { box-shadow: 0 0 0 3px var(--err-soft), 0 0 9px color-mix(in srgb, var(--err) 50%, transparent); }
+/* 步骤连线：进行中的那条在流动 */
+.step::before { transition: background-color var(--fx-t3); }
+.step-line b { transition: color var(--fx-t2); }
+.step:hover .step-line b { color: var(--accent); }
+
+/* 进度条：流光 */
+.run-progress progress { border-radius: 99px; overflow: hidden; }
+.run-progress progress::-webkit-progress-value {
+  background-image: linear-gradient(90deg,
+    var(--accent-solid) 0%, var(--accent-2) 60%, var(--accent-3) 80%, var(--accent-2) 100%);
+  background-size: 220% 100%;
+  animation: fxRail 2.4s linear infinite;
+}
+.run-progress progress::-moz-progress-bar {
+  background-image: linear-gradient(90deg, var(--accent-solid), var(--accent-2), var(--accent-3));
+}
+
+/* 时钟：运行中时数字带一点呼吸 */
+.clock.is-live, .run-clock.is-live { animation: fxBreath 1.8s var(--fx-inout) infinite; }
+
+/* 事件控制台：新事件从左侧滑入 */
+.ev { transition: background-color var(--fx-t1), transform var(--fx-t2) var(--fx-out); }
+.ev:hover { transform: translateX(3px); }
+@keyframes fxEvIn {
+  from { opacity: 0; transform: translateX(-10px); background: color-mix(in srgb, var(--accent-soft) 80%, transparent); }
+  to { opacity: 1; transform: none; }
+}
+.ev.is-fresh { animation: fxEvIn 520ms var(--fx-out) both; }
+
+/* 运行列表项 */
+.run-item { transition: transform var(--fx-t2) var(--fx-out), border-color var(--fx-t2), background-color var(--fx-t2); }
+.run-item:hover { transform: translateX(2px); }
+.run-item.active { box-shadow: inset 2px 0 0 var(--accent-solid), inset 0 1px 0 var(--fx-edge); }
+.run-item.is-running { position: relative; overflow: hidden; }
+.run-item.is-running::after {
+  content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%;
+  background: linear-gradient(90deg, transparent, var(--live-blue), transparent);
+  background-size: 60% 100%; background-repeat: no-repeat;
+  animation: fxSweep 1.9s var(--fx-inout) infinite;
+}
+@keyframes fxSweep {
+  0% { background-position: -60% 0; }
+  100% { background-position: 160% 0; }
+}
+
+/* 步骤瀑布：条依次生长 */
+.step-waterfall { box-shadow: inset 0 1px 0 var(--fx-edge); }
+.step-waterfall i {
+  transform-origin: bottom;
+  animation: fxGrowY 560ms var(--fx-spring) both;
+  animation-delay: calc(120ms + var(--i, 0) * 48ms);
+  transition: transform var(--fx-t1) var(--fx-out), filter var(--fx-t1);
+}
+@keyframes fxGrowY { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.step-waterfall i:hover { transform: scaleY(1.16); filter: brightness(1.25); }
+.step-result { transition: transform var(--fx-t2) var(--fx-out), border-color var(--fx-t2); }
+.step-result:hover { transform: translateX(2px); border-color: var(--accent-line); }
+
+/* ================================================================ 13b. 运行监控：没有运行时主区不该缩在顶部
+   左侧列表面板保留 sticky + max-height（长列表内部滚动不受影响），
+   只把它的最小高度补到视口，右侧主区同步撑满，空状态自然居中。 */
+.runs-layout > .run-main { min-height: calc(100dvh - var(--header-height) - 56px); }
+.runs-layout > .run-main > .empty { flex: 1 1 auto; }
+.runs-layout > .run-list-panel { min-height: calc(100dvh - 100px); }
+.runs-layout > .run-list-panel > .run-list { flex: 1 1 auto; min-height: 0; }
+
+/* ================================================================ 13c. 启动器下半屏：左右两列等高
+   原先 align-items:start 让右侧三张主张卡缩在顶部、下面留一整块空白。
+   改成 stretch 后两列同高：表格面板吃掉剩余高度，主张卡平分右列高度。 */
+.launcher-lower { align-items: stretch; }
+.launcher-recent > .panel { flex: 1 1 auto; display: flex; flex-direction: column; }
+.launcher-recent > .panel > .table-scroll { flex: 1 1 auto; }
+.launcher-foot { height: 100%; }
+.launcher-foot > div { flex: 1 1 0; align-items: center; }
+
+/* ================================================================ 14. 启动器 */
+.launch-card { position: relative; }
+.lc-cover { transition: background-color var(--fx-t2); }
+.launch-card:hover .lc-cover { background: color-mix(in srgb, var(--accent-soft) 55%, var(--panel-2)); }
+.lc-cover-go { transition: color var(--fx-t1), background-color var(--fx-t1), transform var(--fx-t2) var(--fx-spring); }
+.launch-card:hover .lc-cover-go { transform: translate(2px, -2px); }
+.lc-go .icon { transition: transform var(--fx-t2) var(--fx-out); }
+.launch-card:hover .lc-go .icon { transform: translateX(3px); }
+.pi-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-solid) 18%, transparent); }
+/* 新建卡：虚线框在缓慢流动 */
+.launch-card.new {
+  background-image: none;
+  transition: border-color var(--fx-t2), background-color var(--fx-t2), transform var(--fx-t2) var(--fx-out);
+}
+.launch-card.new:hover { border-color: var(--accent-line); transform: translateY(-3px); }
+.asset-add-icon { transition: transform var(--fx-t3) var(--fx-spring), color var(--fx-t2), background-color var(--fx-t2); }
+.launch-card.new:hover .asset-add-icon { transform: scale(1.12) rotate(90deg); color: var(--accent); }
+
+.launcher-foot > div { transition: transform var(--fx-t2) var(--fx-out), border-color var(--fx-t2); }
+.launcher-foot > div:hover { transform: translateY(-2px); border-color: var(--accent-line); }
+.launcher-foot .lf-icon { transition: transform var(--fx-t3) var(--fx-spring), color var(--fx-t2), border-color var(--fx-t2); }
+.launcher-foot > div:hover .lf-icon { transform: scale(1.1); color: var(--accent); border-color: var(--accent-line); }
+
+/* ================================================================ 15. 登录页：一台待机中的光学准星仪 */
+body.is-login main::before { opacity: 1; }
+.login-showcase {
+  background-image:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--accent-solid) 10%, transparent), transparent 58%),
+    var(--fx-surface);
+  box-shadow: var(--shadow-soft), inset 0 1px 0 var(--fx-edge);
+  animation: fxRise 620ms var(--fx-out) 80ms both;
+}
+.login-showcase-head .brand-mark { filter: drop-shadow(0 6px 18px color-mix(in srgb, var(--accent-solid) 34%, transparent)); }
+.login-pillars > li {
+  box-shadow: inset 0 1px 0 var(--fx-edge);
+  transition: transform var(--fx-t2) var(--fx-out), border-color var(--fx-t2), background-color var(--fx-t2);
+}
+.login-pillars > li:hover { transform: translateY(-2px); border-color: var(--accent-line); }
+
+/* 准星仪：和概览 HUD 同一套语言，但尺寸更大、节奏更慢 —— 待机状态 */
+.login-art { -webkit-mask-image: radial-gradient(circle closest-side at 50% 50%, #000 80%, transparent 100%); mask-image: radial-gradient(circle closest-side at 50% 50%, #000 80%, transparent 100%); }
+.lg-grid { animation: fxGridL 32s linear infinite; }
+@keyframes fxGridL { to { transform: translate(60px, 60px); } }
+.lg-ring-out { animation: fxSpin 64s linear infinite; transform-box: fill-box; transform-origin: center; }
+.lg-ring-in { animation: fxRingL 4.2s var(--fx-inout) infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes fxRingL {
+  0%, 100% { stroke-opacity: 1; transform: scale(1); }
+  50% { stroke-opacity: .5; transform: scale(1.06); }
+}
+.lg-core { animation: fxCoreL 4.2s var(--fx-inout) infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes fxCoreL {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(.7); opacity: .55; }
+}
+.lg-frame { animation: fxBreath 6.4s var(--fx-inout) infinite; }
+.lg-scan { animation: fxScanL 6.8s var(--fx-inout) infinite; }
+@keyframes fxScanL {
+  0% { transform: translateY(40px); opacity: 0; }
+  10% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { transform: translateY(318px); opacity: 0; }
+}
+
+.login-shell { isolation: isolate; }
+.login-card {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 60%, transparent), transparent 46%);
+  border-color: color-mix(in srgb, var(--border) 72%, var(--accent-line));
+  box-shadow: var(--shadow),
+              0 0 0 1px color-mix(in srgb, var(--accent-line) 22%, transparent),
+              inset 0 1px 0 var(--fx-edge-hi);
+  animation: fxRise 520ms var(--fx-out) both;
+}
+.login-card input { transition: border-color var(--fx-t1), box-shadow var(--fx-t2) var(--fx-out); }
+.login-card input:focus {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-solid) 18%, transparent);
+}
+
+/* ================================================================ 16. 助手抽屉：agent 的脸面 */
+.chat-drawer {
+  border-color: color-mix(in srgb, var(--border-strong) 76%, var(--accent-line));
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--accent-soft) 58%, transparent) 0%, transparent 18%),
+    var(--panel);
+  box-shadow: var(--shadow),
+              0 0 0 1px color-mix(in srgb, var(--accent-line) 20%, transparent),
+              inset 0 1px 0 var(--fx-edge-hi);
+}
+.chat-head {
+  background: color-mix(in srgb, var(--panel-2) 72%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--border) 80%, var(--accent-line));
+}
+.chat-head > b { display: inline-flex; align-items: center; gap: 8px; font-size: calc(15px * var(--fs)); }
+.chat-head > b::before {
+  /* 「在线」呼吸点 —— 替代冷冰冰的纯文字标题 */
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--accent-2);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-solid) 26%, transparent);
+  animation: pulse 2.4s ease-in-out infinite;
+}
+.chat-body {
+  background-image: radial-gradient(circle at 1px 1px, var(--fx-dot) 1px, transparent 0);
+  background-size: 20px 20px;
+}
+/* 用户气泡：主色渐变 + 一点自发光，不再是一块平涂的红 */
+.msg.user .bubble {
+  border-bottom-right-radius: 5px;
+  background-image: linear-gradient(160deg, color-mix(in srgb, var(--accent-2) 90%, #fff 10%), var(--accent-solid));
+  box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--accent-solid) 80%, transparent),
+              inset 0 1px 0 rgba(255, 255, 255, .2);
+}
+/* 助手气泡：左侧一条光脊 + 卡片质感 */
+.msg.assistant .bubble {
+  border-color: color-mix(in srgb, var(--border) 85%, var(--accent-line));
+  border-bottom-left-radius: 5px;
+  background-image: var(--fx-surface);
+  box-shadow: var(--shadow-xs), inset 2px 0 0 color-mix(in srgb, var(--accent-2) 58%, transparent);
+}
+.msg .who { font-size: calc(11px * var(--fs)); letter-spacing: .02em; }
+.msg.system .bubble { background: color-mix(in srgb, var(--panel-2) 72%, transparent); }
+/* 输入区 */
+.composer { background: color-mix(in srgb, var(--panel-2) 82%, transparent); }
+.composer-inner {
+  padding: 6px 6px 6px 12px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--input-bg);
+  transition: border-color var(--fx-t1), box-shadow var(--fx-t2) var(--fx-out);
+}
+.composer-inner:focus-within {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-solid) 16%, transparent);
+}
+.composer-inner .btn.primary { border-radius: 9px; }
+.hint-chip {
+  transition: border-color var(--fx-t1), color var(--fx-t1),
+              background-color var(--fx-t1), transform var(--fx-t1) var(--fx-out);
+}
+.hint-chip:hover {
+  border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent);
+  transform: translateY(-1px);
+}
+.chat-card:hover { border-color: var(--accent-line); transform: translateY(-1px); }
+.chat-typing i { animation: typing 1.2s infinite; }
+
+/* ================================================================ 17. 数据与模型 */
+.art-thumb { transition: transform var(--fx-t3) var(--fx-out), box-shadow var(--fx-t3) var(--fx-out); }
+.art:hover .art-thumb { transform: scale(1.02); box-shadow: var(--shadow-soft); }
+.art-thumb img { transition: transform var(--fx-t4) var(--fx-out); }
+.art:hover .art-thumb img { transform: scale(1.06); }
+.art figcaption { transition: color var(--fx-t2); }
+.art:hover figcaption { color: var(--text-2); }
+.result-plot { transition: transform var(--fx-t2) var(--fx-out), border-color var(--fx-t2); }
+.result-plot:hover { transform: translateY(-2px); border-color: var(--accent-line); }
+.file-row, .dir-item { transition: background-color var(--fx-t1), transform var(--fx-t2) var(--fx-out); }
+.file-row:hover, .dir-item:hover { transform: translateX(2px); }
+.provider-card { position: relative; overflow: hidden; }
+.provider-card.is-default { border-color: var(--accent-line); }
+.provider-symbol { transition: transform var(--fx-t3) var(--fx-spring); }
+.provider-card:hover .provider-symbol { transform: scale(1.1) rotate(-4deg); }
+.ds-pick { transition: transform var(--fx-t2) var(--fx-out), border-color var(--fx-t2); }
+.ds-pick:hover { transform: translateY(-2px); }
+.models-hero { background-image: var(--fx-surface); box-shadow: inset 0 1px 0 var(--fx-edge); }
+
+/* ================================================================ 18. 细节：徽标、焦点、骨架、滚动条 */
+.badge { letter-spacing: .01em; transition: transform var(--fx-t1) var(--fx-out); }
+.badge.ok, .badge.succeeded { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ok) 20%, transparent); }
+.badge.running, .badge.live, .badge.pending { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--info) 20%, transparent); }
+.badge.err, .badge.failed { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--err) 22%, transparent); }
+
+.skeleton {
+  background-image: linear-gradient(100deg,
+    color-mix(in srgb, var(--panel-3) 60%, transparent) 30%,
+    color-mix(in srgb, var(--border-strong) 50%, transparent) 50%,
+    color-mix(in srgb, var(--panel-3) 60%, transparent) 70%);
+  background-size: 220% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--border-strong) 80%, var(--accent-line)); }
+::-webkit-scrollbar-thumb:hover { background: var(--accent-line); }
+
+::selection { background: color-mix(in srgb, var(--accent-solid) 58%, transparent); color: #fff; }
+:focus-visible { outline-color: var(--accent-line); }
+.section-kicker { color: color-mix(in srgb, var(--muted-2) 86%, var(--accent)); }
+
+/* 模态 / Toast / 抽屉：进入有方向 */
+.modal, .settings { animation: modalIn 240ms var(--fx-out); }
+#modal-mask, #picker-mask, #settings-mask { animation: fxFade 180ms var(--fx-out); }
+.toast { animation: toastIn 240ms var(--fx-out); }
+
+/* 开关：打开时有一小段回弹 */
+.switch { transition: background-color var(--fx-t2) var(--fx-out); }
+.switch::after { transition: transform var(--fx-t2) var(--fx-spring); }
+
+/* ================================================================ 19. 降级与关闭 */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  main::before, .hero-visual::before { display: none; }
+  .fx-spot::before, .fx-spot::after { display: none; }
+  .hero-visual { background: var(--panel); }
+}
+
+/* 关闭动效：全部归零，但保留终态（元素可见、位置正确） */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: .001ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+  .hero-visual::before,
+  .pipeline-link::after,
+  .pipeline-node.featured > span::after,
+  header::after { animation: none !important; opacity: 0 !important; }
+  .hud-grid, .hud-ring-out, .hud-ring-in, .hud-core, .hud-frame, .hud-scan { animation: none !important; }
+  .hud-scan { opacity: 0 !important; }
+}
+:root[data-motion="off"] *,
+:root[data-motion="off"] *::before,
+:root[data-motion="off"] *::after {
+  animation-duration: .001ms !important;
+  animation-iteration-count: 1 !important;
+  animation-delay: 0s !important;
+  transition-duration: .001ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+:root[data-motion="off"] .hero-visual::before,
+:root[data-motion="off"] .pipeline-link::after,
+:root[data-motion="off"] .pipeline-node.featured > span::after,
+:root[data-motion="off"] header::after { animation: none !important; opacity: 0 !important; }
+:root[data-motion="off"] .hud-grid,
+:root[data-motion="off"] .hud-ring-out,
+:root[data-motion="off"] .hud-ring-in,
+:root[data-motion="off"] .hud-core,
+:root[data-motion="off"] .hud-frame,
+:root[data-motion="off"] .hud-scan { animation: none !important; }
+:root[data-motion="off"] .hud-scan { opacity: 0 !important; }
+:root[data-motion="off"] .lg-grid,
+:root[data-motion="off"] .lg-ring-out,
+:root[data-motion="off"] .lg-ring-in,
+:root[data-motion="off"] .lg-core,
+:root[data-motion="off"] .lg-frame,
+:root[data-motion="off"] .lg-scan { animation: none !important; }
+:root[data-motion="off"] .lg-scan { opacity: 0 !important; }

@@ -1,0 +1,100 @@
+﻿# 由 VisionAgent 生成/保存；可直接 `va run <name>` 或在工作流页打开
+apiVersion: visionagent/v1
+kind: Workflow
+name: autolabel-ultralytics
+title: Ultralytics VLM 自动标注并另存数据集
+version: 0.1.0
+description: 调用 Ultralytics Platform 的 VLM1（2B/4B）按类别描述零样本标注，校验后打包为新数据集并生成 HTML 报告。
+tags: []
+group: 自动标注
+inputs:
+  images:
+    type: image_dir
+    required: true
+    description: ''
+    multiple: false
+  classes:
+    type: json
+    required: true
+    description: 类别名或描述列表，如 ["划痕", "脏污", "漏泡"]
+    multiple: false
+params:
+  model: vlm-2b
+  max_images: 0
+  requests_per_minute: 18
+  save_preview: true
+  save_as: autolabel-ultralytics
+  report_title: Ultralytics VLM 标注报告
+  sample_size: 0
+  sample_seed: 42
+execution:
+  mode: sequential
+  fail_fast: true
+steps:
+- id: sample
+  skill: dataset.scan
+  name: 抽样
+  with:
+    source: ${inputs.images}
+  params:
+    recursive: true
+    dedupe: true
+    limit: ${params.sample_size}
+    shuffle: true
+    seed: ${params.sample_seed}
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: detect
+  skill: autolabel.ultralytics
+  name: 云端零样本标注
+  with:
+    images: ${steps.sample.outputs.images}
+    class_names: ${inputs.classes}
+  params:
+    model: ${params.model}
+    max_images: ${params.max_images}
+    requests_per_minute: ${params.requests_per_minute}
+    save_preview: ${params.save_preview}
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: check
+  skill: label.validate
+  name: 标签校验
+  with:
+    labels: ${steps.detect.outputs.labels}
+  params: {}
+  needs: []
+  continue_on_error: true
+  notes: ''
+- id: pack
+  skill: dataset.ingest
+  name: 另存数据集
+  with:
+    images: ${steps.sample.outputs.images}
+    labels: ${steps.detect.outputs.labels}
+  params:
+    name: ${params.save_as}
+    link_mode: hardlink
+  needs: []
+  continue_on_error: false
+  notes: ''
+- id: report
+  skill: viz.report
+  name: 生成报告
+  with:
+    images: ${steps.sample.outputs.images}
+    labels: ${steps.detect.outputs.labels}
+    preview: ${steps.detect.outputs.preview}
+  params:
+    title: ${params.report_title}
+    max_gallery: 12
+  needs: []
+  continue_on_error: false
+  notes: ''
+outputs:
+  labels: ${steps.detect.outputs.labels}
+  dataset: ${steps.pack.outputs.dataset}
+  report: ${steps.report.outputs.html}
+meta: {}

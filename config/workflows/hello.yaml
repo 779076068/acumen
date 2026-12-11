@@ -1,0 +1,47 @@
+apiVersion: visionagent/v1
+kind: Workflow
+name: hello
+title: 最小闭环（验证引擎与产物）
+group: 入门验证
+version: 0.1.0
+description: 三步串行 + 条件步骤 + 产物传递，用来验证内核、引擎与 CLI 是否正常。
+tags: [demo, core]
+
+inputs:
+  name:
+    type: text
+    required: false
+    default: visionagent
+    description: 问候对象
+
+params:
+  greeting: 你好
+  write_file: true
+
+steps:
+  - id: greet
+    skill: core.echo
+    with:
+      value: "${params.greeting}，${inputs.name}！"
+    params:
+      message: "${params.greeting} ${inputs.name}"
+
+  - id: save
+    skill: core.save_text
+    when: "${params.write_file == true}"
+    with:
+      prefix: "${inputs.name}-"
+    params:
+      text: "${params.greeting}，${inputs.name}！\n工作流引擎已跑通。"
+      filename: greeting.txt
+
+  - id: verify
+    skill: core.echo
+    with:
+      value: "${steps.save.outputs.file}"
+    params:
+      message: 产物已生成
+
+outputs:
+  greeting: "${steps.greet.outputs.value}"
+  file: "${steps.save.outputs.file}"

@@ -1,0 +1,71 @@
+# ---- python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# ---- runtime data ----
+data/
+runs/
+runs/.cache/
+storage/
+*.log
+*.jsonl.tmp
+
+# ---- secrets ----
+config/local.yaml
+.env
+.env.*
+
+# ---- os / editor ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# ---- model weights & big binaries ----
+*.pt
+*.onnx
+*.engine
+*.pth
+!tests/fixtures/**/*.pt
+
+# ---- generated artifacts ----
+*.zip
+htmlcov/
+.coverage
+
+# ---- cache / browser profiles ----
+.cache/
+
+
+# ---- 测试临时目录 ----
+.tmp_e2e/
+
+
+# ---- 项目数据（数据集/模型副本） ----
+projects/
+
+
+# ---- 用户与会话（含密码哈希） ----
+config/users.json
+config/initial_admin_password.txt
+config/session_secret
+
+
+# ---- 清理归档（确认无误后可整体删除）----
+.trash-cleanup/
+
+# ---- 发布产物 ----
+dist/
+build/
+*.spec
+

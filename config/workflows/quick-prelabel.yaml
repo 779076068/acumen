@@ -1,0 +1,121 @@
+# 已有 YOLO 权重 · 批量自动标注 → 校验 → 总览 → 报告
+#
+# 用法：
+#   va run quick-prelabel -i images=<图片目录>                     # 有本地权重时真推理
+#   va run quick-prelabel -i images=<图片目录> -p backend=mock      # 无权重时跑通全链路
+#   va run quick-prelabel -i images=<图片目录> -p dry_run=true      # 只校验输入不推理
+#   va run quick-prelabel -i images=<图片目录> -p skip_viz=true     # 只要标签，不出图
+#
+# 离线约定：权重只在本地查找（传入路径 / config.cache_dir/models / home），绝不联网下载。
+apiVersion: visionagent/v1
+kind: Workflow
+name: quick-prelabel
+title: 已有 YOLO 权重快速预标注（含校验与总览）
+group: 自动标注
+version: 0.2.0
+description: >-
+  用已有 YOLO 权重批量出伪标签（YOLO txt + classes + data.yaml + 低置信度复核表），
+  随后做标签体检、类别分布与九宫格总览，最后出一份可直接交付的 HTML 报告。
+tags: [autolabel, yolo, prelabel, viz]
+
+inputs:
+  images:
+    type: image_dir
+    required: true
+    description: 待标注的图片目录（支持递归）
+  model:
+    type: model
+    required: false
+    default: yolo11n.pt
+    description: .pt/.onnx 权重路径或官方模型名（离线环境必须已存在于本地）
+
+params:
+  conf: 0.25
+  iou: 0.45
+  imgsz: 640
+  device: auto
+  backend: auto          # auto | ultralytics | mock
+  save_preview: true
+  preview_limit: 100
+  dry_run: false
+  skip_viz: false
+  report_title: YOLO 预标注报告
+
+steps:
+  - id: scan
+    skill: dataset.scan
+    name: 扫描素材（去重）
+    with:
+      source: "${inputs.images}"
+    params:
+      recursive: true
+      dedupe: true
+
+  - id: detect
+    skill: autolabel.yolo
+    name: 批量推理出伪标签
+    with:
+      images: "${steps.scan.outputs.images}"     # 去重后的图片子集
+      model: "${inputs.model}"
+    params:
+      conf: "${params.conf}"
+      iou: "${params.iou}"
+      imgsz: "${params.imgsz}"
+      device: "${params.device}"
+      backend: "${params.backend}"
+      save_preview: "${params.save_preview}"
+      preview_limit: "${params.preview_limit}"
+      dry_run: "${params.dry_run}"
+    timeout_s: 7200
+
+  - id: check
+    skill: label.validate
+    name: 标签体检
+    with:
+      labels: "${steps.detect.outputs.labels}"
+    params:
+      max_boxes_per_image: 300
+      strict: false
+
+  - id: stats
+    skill: dataset.stats
+    name: 数据统计
+    with:
+      images: "${steps.scan.outputs.images}"
+      labels: "${steps.detect.outputs.labels}"
+
+  - id: sheet
+    skill: viz.contact_sheet
+    name: 九宫格总览
+    when: "${params.skip_viz == false}"
+    with:
+      images: "${steps.scan.outputs.images}"
+      labels: "${steps.detect.outputs.labels}"
+    params:
+      cols: 4
+      cell: 320
+      limit: 48
+      title: 预标注总览（框=模型预测）
+
+  - id: report
+    skill: viz.report
+    name: HTML 报告
+    when: "${params.skip_viz == false}"
+    with:
+      images: "${steps.scan.outputs.images}"
+      labels: "${steps.detect.outputs.labels}"
+      preview: "${steps.detect.outputs.preview}"
+      stats: "${steps.stats.outputs.stats}"
+      issues: "${steps.check.outputs.issues}"
+    params:
+      title: "${params.report_title}"
+      max_gallery: 24
+
+outputs:
+  labels: "${steps.detect.outputs.labels}"
+  preview: "${steps.detect.outputs.preview}"
+  summary: "${steps.detect.outputs.summary}"
+  low_confidence: "${steps.detect.outputs.low_confidence}"
+  issues: "${steps.check.outputs.issues}"
+  sheet: "${steps.sheet.outputs.sheet}"
+  report: "${steps.report.outputs.html}"

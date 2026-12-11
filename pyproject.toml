@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "visionagent"
+version = "0.1.0"
+description = "Workflow-first vision data platform: skills as capabilities, agent as assistant"
+requires-python = ">=3.10"
+dependencies = [
+  "pydantic>=2.6",
+  "PyYAML>=6.0",
+  "Pillow>=9.5",
+  "numpy>=1.24",
+  "fastapi>=0.110",
+  "uvicorn>=0.27",
+  "python-multipart>=0.0.9",
+  "httpx>=0.27",
+  "jinja2>=3.1",
+]
+
+[project.optional-dependencies]
+yolo = ["ultralytics>=8.3.0"]
+onnx = ["onnx>=1.15", "onnxruntime>=1.17"]
+dev = ["pytest>=8", "rich>=13", "openpyxl>=3.1"]
+
+[project.scripts]
+va = "visionagent.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+visionagent = ["server/static/*", "server/static/**/*", "server/static/assets/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]
+markers = [
+  "e2e: 端到端测试（可能较慢，需要多个 skill 就绪）",
+]

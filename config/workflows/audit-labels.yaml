@@ -1,0 +1,114 @@
+apiVersion: visionagent/v1
+kind: Workflow
+name: audit-labels
+title: 标注体检：统计 → 叠框 → 总览 → 对比 → 报告
+group: 数据质检
+version: 0.1.0
+description: >-
+  对已有标签做一次完整体检：类别分布图、逐图叠框预览、九宫格总览、（可选）人工 vs 自动
+  标注对比，最后生成单文件 HTML 报告、环境快照与结构化审计事件。
+tags: [viz, log, audit, label]
+
+inputs:
+  images:
+    type: image_dir
+    required: true
+    description: 原始图片目录
+  labels:
+    type: label_set
+    required: true
+    description: 待体检的标签（YOLO / COCO / LabelMe / CSV，自动识别）
+  auto_labels:
+    type: label_set
+    required: false
+    default: null
+    description: 可选的自动标注结果；提供时与 labels 做「人工 vs 自动」对比
+
+params:
+  title: 标注体检报告
+  max_images: 24
+  iou_threshold: 0.5
+  top_k: 15
+
+steps:
+  - id: chart
+    skill: viz.histogram
+    name: 类别分布
+    with:
+      labels: "${inputs.labels}"
+    params:
+      top_k: "${params.top_k}"
+      title: 类别分布
+
+  - id: overlay
+    skill: viz.overlay
+    name: 逐图叠框
+    with:
+      images: "${inputs.images}"
+      labels: "${inputs.labels}"
+    params:
+      max_images: "${params.max_images}"
+      show_score: true
+      sort_by: boxes_desc
+
+  - id: sheet
+    skill: viz.contact_sheet
+    name: 九宫格总览
+    with:
+      images: "${steps.overlay.outputs.images}"
+      labels: "${inputs.labels}"
+    params:
+      cols: 4
+      cell: 320
+      limit: "${params.max_images}"
+      title: 标注总览
+
+  - id: compare
+    skill: viz.compare
+    name: 人工 vs 自动对比
+    when: "${inputs.auto_labels != null}"
+    with:
+      images: "${inputs.images}"
+      labels_a: "${inputs.labels}"
+      labels_b: "${inputs.auto_labels}"
+    params:
+      iou_threshold: "${params.iou_threshold}"
+      only_diff: true
+    continue_on_error: true
+
+  - id: report
+    skill: viz.report
+    name: HTML 报告
+    with:
+      images: "${inputs.images}"
+      labels: "${inputs.labels}"
+      preview: "${steps.overlay.outputs.images}"
+      stats: "${steps.chart.outputs.stats}"
+    params:
+      title: "${params.title}"
+      max_gallery: 24
+
+  - id: snapshot
+    skill: log.snapshot
+    name: 环境快照
+    params:
+      note: 标注体检流程
+
+  - id: audit
+    skill: log.event
+    name: 审计事件
+    params:
+      message: 标注体检完成
+      level: info
+      tags: [audit, viz]
+      fields:
+        issues: "${steps.report.outputs.summary.issues}"
+        boxes: "${steps.report.outputs.summary.boxes}"
+        report: "${steps.report.outputs.summary.html}"
+
+outputs:
+  report: "${steps.report.outputs.html}"
+  chart: "${steps.chart.outputs.chart}"
+  sheet: "${steps.sheet.outputs.sheet}"
+  snapshot: "${steps.snapshot.outputs.snapshot}"
+  audit_event: "${steps.audit.outputs.event}"
